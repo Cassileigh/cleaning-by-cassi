@@ -4,15 +4,27 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 Playwright 1.66.0 test tooling — candidate
+## December 18 Playwright 1.66.0 test tooling — verified
 
 Adopts the paired AlienX change: `@playwright/test` moves from 1.65.2 to 1.66.0
 (test-only). Dependabot #141 with exactly this lock change passed all five
 exact-head checks, including Safari / WebKit. 1.66.1 stays excluded because its
 single AlienX Safari run failed the contact keyboard test; that root cause is
 unresolved and recorded in AlienX. Quote fields, recipients and credentials are
-unchanged. Supersedes Dependabot #141. Exact-head CI, merge and production
-evidence are not yet recorded.
+unchanged. Supersedes Dependabot #141, which was closed.
+
+[PR #145](https://github.com/Cassileigh/cleaning-by-cassi/pull/145) head
+`a528fd0a15b1c27baa07c63b21cab9c7ed510056` matched the prepared-source receipt,
+passed all five exact-head checks including Safari / WebKit, and merged as
+`4d89625bc6add59385229b8b3dad8ed1cbf672f7`, linked with
+[AlienX #196](https://github.com/AlienX420710/alienx-smarthome/pull/196). All
+resulting-main push checks passed and `cleaning-ci-approved-main` pointed to
+that exact commit. Cloudflare Workers Build
+`c5eba6eb-25e0-4ae8-a2aa-c6e1ca88d1ce` succeeded, followed by
+[push Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50236091212)
+and [post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50236888258),
+both successful. Three cache-busted reads from each production hostname returned
+HTTP 200 and that exact revision. No quote was submitted.
 
 ## December 18 mobile navigation edge fade — verified
 
