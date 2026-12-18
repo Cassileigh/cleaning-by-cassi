@@ -280,5 +280,15 @@
         "failure": "Email service configuration is incomplete"
       }
     ]
+  },
+  "worker": {
+    "name": "cleaning-by-cassi",
+    "domains": ["cleaningbycassi.com", "www.cleaningbycassi.com"],
+    "rateLimiter": {
+      "binding": "QUOTE_RATE_LIMITER",
+      "namespace": "2107100912",
+      "limit": 8,
+      "period": 60
+    }
   }
 }

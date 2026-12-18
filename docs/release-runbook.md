@@ -57,7 +57,12 @@ ruleset 23093180 has no bypass; zero human approvals does not waive PRs/checks.
 Cloudflare Workers: main, root /, npm run build, **npm run deploy**.
 The deployment command checks exact-main approved/rejected Git refs, clean
 checkout and Workers build revision, then validates the production Worker target
-before Wrangler. Direct Wrangler bypasses the release gate and is prohibited.
+before `cf deploy --prebuilt` uploads the built Worker. Direct `cf deploy` or
+Wrangler bypasses the release gate and is prohibited. The Worker is defined by
+`cloudflare.config.ts` and the `worker` section of `engineering.config.json`;
+`wrangler.json` is retired and the deploy guard rejects it. Pull-request branch
+builds, if enabled in the dashboard, are not production evidence. Roll back by
+reverting on `main` through a normal PR so the gated pipeline redeploys.
 The release publisher uses the trusted workflow revision and ephemeral GitHub
 token; it checks the latest five exact-main push workflows and current main before
 publishing the configured dedicated refs. Missing, malformed, stale or unavailable
@@ -72,7 +77,7 @@ Run `npm ci`, `npm run format`, and `npm run preflight` as described above. Keep
 dependency/action pins, full-history checkout, minimal explicit read permissions
 and persist-credentials: false. Never print secret detector matches.
 
-Preview: wrangler dev --host 127.0.0.1 --upstream-protocol http with selected port.
+Preview: astro preview --host 127.0.0.1 --port 4321 (Cloudflare runtime).
 Preserve headers instead of removing CSP to fix loopback upgrade failures.
 Candidate integrity uses fixed http://127.0.0.1:4321 and exact build SHA; only
 local HTTP-upgrade/readiness-503 exceptions. Production requires HTTPS/readiness 200. Both reject unexpected redirects. Preserve native Safari, real WebKit and
@@ -103,7 +108,7 @@ is post-deployment, never a circular pre-deployment requirement.
 ## Recovery and account evidence
 
 tests/deployment-rehearsal.test.mjs invokes actual npm deploy with mocked evidence
-and a non-deploying Wrangler sentinel. It is not live rejection/rollback. For an
+and a non-deploying `cf` sentinel. It is not live rejection/rollback. For an
 account exercise identify known-good version/SHA, bindings, migrations, scheduled
 handler and secret compatibility. Prefer isolated Worker/test bindings, crons off,
 no live mail credentials. Exercise rejection/restore, check routes/status/revision

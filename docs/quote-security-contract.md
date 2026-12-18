@@ -116,6 +116,25 @@ order, and clears only the corrected field on input/change. Existing description
 values and submission identity are retained. Security/provider failures retain the
 form-level error and fresh Turnstile requirement; no user-controlled HTML is rendered.
 
+## Shared Worker configuration
+
+`cloudflare.config.ts` (shared, byte-identical) defines the production Worker for
+`@astrojs/cloudflare` 15 and the `cf` CLI. Site identity, custom domains and the
+form rate limiter (binding name, namespace, limit and period) come from the
+`worker` section of `engineering.config.json`; Turnstile hostnames are the
+configured domains. The compatibility date and flags, the `src/worker.ts`
+entrypoint, observability and the 10:00/11:00 UTC heartbeat crons are shared. The
+adapter adds `IMAGES`; sessions stay disabled, so no SESSION KV namespace is
+provisioned. The build writes `.cloudflare/output/v1`, and `npm run deploy`
+uploads its default Worker with `cf deploy --prebuilt` only after the release gate
+and `scripts/verify-deploy-target.mjs`. That guard rejects a leftover Wrangler
+config, a Workers Build name override for another Worker and built output naming
+another Worker. `npm run check` runs `cf deploy --prebuilt --dry-run`; local and CI
+browser suites serve the build with `astro preview` on port 4321. The committed
+`worker-configuration.d.ts` keeps strict binding types and is maintained by hand,
+because `cf workers types` infers the rate-limit and assets bindings loosely;
+`tests/worker-bindings.test.mjs` fails when it drifts from the configured bindings.
+
 ## Shared navigation behavior
 
 `public/navigation.js` owns active-link rail visibility and optional

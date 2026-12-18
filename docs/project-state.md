@@ -4,6 +4,20 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 18 Cloudflare adapter 15 migration — candidate
+
+Adopts the paired AlienX migration: the byte-identical shared
+`cloudflare.config.ts`, deploy-target guard, tests and workflows, with this site's
+name, domains and `QUOTE_RATE_LIMITER` (namespace 2107100912) in the `worker`
+section of `engineering.config.json`. `wrangler.json` and the Wrangler dependency
+are removed and `cf` 1.2.0 is pinned. Locally, `npm run check` passed, the
+`cf deploy --prebuilt --dry-run` bindings matched production (IMAGES,
+QUOTE_RATE_LIMITER, ASSETS, TURNSTILE_HOSTNAMES), the built config kept both
+domains and crons, and the responsive and accessibility suites passed 304/304.
+Quote fields, recipients and credentials are unchanged; no quote was submitted.
+The first production `cf deploy` is unproven until merge. Supersedes Dependabot
+#140. Exact-head CI, merge and production evidence are not yet recorded.
+
 ## December 18 Playwright 1.66.0 test tooling — verified
 
 Adopts the paired AlienX change: `@playwright/test` moves from 1.65.2 to 1.66.0

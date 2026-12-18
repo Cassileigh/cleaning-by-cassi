@@ -122,16 +122,20 @@ test('transient retries keep identical payload and key; failures never claim acc
     assert.ok(bad.calls.length <= 3);
   }
 });
-test('production entrypoint retains Astro HTTP handler and only cron invokes health sender', () => {
+test('production entrypoint retains Astro HTTP handler and only cron invokes health sender', async () => {
   const source = readFileSync(
     new URL('../src/worker.ts', import.meta.url),
     'utf8',
   );
-  const config = JSON.parse(
-    readFileSync(new URL('../wrangler.json', import.meta.url), 'utf8'),
-  );
+  const { worker: config } = (await import('../cloudflare.config.ts')).default;
   assert.match(source, /fetch: handle/);
   assert.match(source, /async scheduled/);
-  assert.equal(config.main, './src/worker.ts');
-  assert.deepEqual(config.triggers.crons, ['0 10 * * *', '0 11 * * *']);
+  assert.equal(config.entrypoint, './src/worker.ts');
+  assert.deepEqual(
+    config.triggers.map((trigger) => [trigger.type, trigger.schedule]),
+    [
+      ['scheduled', '0 10 * * *'],
+      ['scheduled', '0 11 * * *'],
+    ],
+  );
 });
