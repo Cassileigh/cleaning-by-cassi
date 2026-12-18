@@ -9,9 +9,26 @@ test('navigation reveals after layout changes without fighting manual scroll', (
   const active = {};
   let observed = 0,
     disconnected = 0;
+  const railEvents = {};
+  const attributes = {};
   const links = {
+    scrollWidth: 300,
+    clientWidth: 200,
+    scrollLeft: 0,
     querySelector: () => active,
     scrollBy: (options) => scrolls.push(options.left),
+    addEventListener: (name, fn) => {
+      railEvents[name] = fn;
+    },
+    removeEventListener: (name) => {
+      delete railEvents[name];
+    },
+    setAttribute: (name, value) => {
+      attributes[name] = value;
+    },
+    removeAttribute: (name) => {
+      delete attributes[name];
+    },
   };
   runInNewContext(
     readFileSync(new URL('../public/navigation.js', import.meta.url), 'utf8'),
@@ -90,4 +107,6 @@ test('navigation reveals after layout changes without fighting manual scroll', (
   assert.deepEqual(scrolls, [140, 140, 140, 140]);
   assert.equal(observed, 5);
   assert.equal(events.scroll, undefined);
+  assert.equal(typeof railEvents.scroll, 'function');
+  assert.equal(attributes['data-overflow'], 'end');
 });
