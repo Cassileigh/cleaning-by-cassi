@@ -4,7 +4,17 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 shared viewport activation engine — candidate
+## December 18 mobile navigation edge fade — candidate
+
+Adopts the paired AlienX change. The shared `public/navigation.js` and its unit
+test are byte-identical to AlienX; the rail gains `data-overflow` edge tokens,
+and this site's header styles fade only the clipped edges, removing the fade while
+a rail link has keyboard focus. Local Chromium checks at 320 and 390px showed
+`end` on home, `start` on the quote page and `start end` on pricing. Quote fields,
+recipients and credentials are unchanged. Exact-head CI, merge and production
+evidence are not yet recorded.
+
+## December 18 shared viewport activation engine — verified
 
 Adopts the AlienX reason-card extraction as shared engineering. The new
 `public/viewport-activation.js` engine, its unit test and the shared peer-list
@@ -12,8 +22,19 @@ entries are byte-identical to AlienX. This site does not load the engine, so
 its pages, quote fields, recipients and credentials are unchanged. AlienX's
 unclassified `AnimatedReasonCard.astro` previously stopped `verify:peer` in both
 directions; with the extraction, both directions passed with complete inventories
-and no pending extraction. Exact-head CI, merge and production evidence are not
-yet recorded.
+and no pending extraction.
+
+[PR #143](https://github.com/Cassileigh/cleaning-by-cassi/pull/143) head
+`d61ddc4189a02eb30c2f1dcfcfb2cd643562dd19` passed all five exact-head checks
+and merged as `5d64f8b8602ff63a72316905807da1cbe28a1739`, linked with
+[AlienX #194](https://github.com/AlienX420710/alienx-smarthome/pull/194). All
+resulting-main push checks passed and `cleaning-ci-approved-main` pointed to
+that exact commit. Cloudflare Workers Build
+`ec57929b-1f28-4983-ab1b-8d7c1a024704` succeeded, followed by
+[push Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50229245165)
+and [post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50230267325),
+both successful. Both production hostnames returned that exact revision. This
+verifies deployment only; no quote was submitted.
 
 ## December 18 shared dependency audit repair — verified
 
