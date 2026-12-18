@@ -65,7 +65,11 @@ builds, if enabled in the dashboard, are not production evidence. If a productio
 build fails closed before approval (gate timeout or a transient `git ls-remote`
 error), retry that exact build once after the approved ref names the same SHA. A
 Safari job cancelled because no macOS runner was acquired ran no tests; re-run it
-rather than treating it as a test result. Roll back by
+rather than treating it as a test result. A runner checkout failure (github.com
+unreachable or 503) also ran no tests. Production Integrity shares one concurrency
+group per SHA, so a later Smoke event can cancel the Smoke-triggered run; then run
+Integrity manually on `main` (`workflow_dispatch`) for the deployed SHA. Roll back
+by
 reverting on `main` through a normal PR so the gated pipeline redeploys.
 The release publisher uses the trusted workflow revision and ephemeral GitHub
 token; it checks the latest five exact-main push workflows and current main before
