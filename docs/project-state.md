@@ -4,6 +4,17 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 18 shared viewport activation engine — candidate
+
+Adopts the AlienX reason-card extraction as shared engineering. The new
+`public/viewport-activation.js` engine, its unit test and the shared peer-list
+entries are byte-identical to AlienX. This site does not load the engine, so
+its pages, quote fields, recipients and credentials are unchanged. AlienX's
+unclassified `AnimatedReasonCard.astro` previously stopped `verify:peer` in both
+directions; with the extraction, both directions passed with complete inventories
+and no pending extraction. Exact-head CI, merge and production evidence are not
+yet recorded.
+
 ## December 18 shared dependency audit repair — verified
 
 Unchanged main `7af61f0e99f15415d1526349d09b69b8183e9bf4` failed the

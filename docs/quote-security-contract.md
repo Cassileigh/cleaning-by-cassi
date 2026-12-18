@@ -124,6 +124,16 @@ resize and page lifecycle changes, and disconnects observers before Astro swaps.
 Re-executing the script does not duplicate handlers. Site markup and styles stay
 separate; neither a command button nor an extra navigation item is added to a site.
 
+## Shared viewport activation
+
+`public/viewport-activation.js` marks configured elements active while they cross
+the viewport centre on touch devices that allow motion. The including page passes
+`data-activation` JSON: selector, active class, media query, inset (0 to below
+0.5) and optional motion attribute/event. A saved motion value of `off` keeps
+elements inactive. It re-evaluates on media, preference, resize and Astro page
+loads, disconnects before swaps and binds once per selector. A site that does not
+include it is unaffected.
+
 ## Shared application primitives
 
 `src/worker.ts`, `src/mail.ts` and `src/email-health.ts` are identical across both
