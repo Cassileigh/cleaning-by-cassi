@@ -61,7 +61,11 @@ before `cf deploy --prebuilt` uploads the built Worker. Direct `cf deploy` or
 Wrangler bypasses the release gate and is prohibited. The Worker is defined by
 `cloudflare.config.ts` and the `worker` section of `engineering.config.json`;
 `wrangler.json` is retired and the deploy guard rejects it. Pull-request branch
-builds, if enabled in the dashboard, are not production evidence. Roll back by
+builds, if enabled in the dashboard, are not production evidence. If a production
+build fails closed before approval (gate timeout or a transient `git ls-remote`
+error), retry that exact build once after the approved ref names the same SHA. A
+Safari job cancelled because no macOS runner was acquired ran no tests; re-run it
+rather than treating it as a test result. Roll back by
 reverting on `main` through a normal PR so the gated pipeline redeploys.
 The release publisher uses the trusted workflow revision and ephemeral GitHub
 token; it checks the latest five exact-main push workflows and current main before

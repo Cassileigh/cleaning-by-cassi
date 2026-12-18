@@ -4,7 +4,7 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 Cloudflare adapter 15 migration — candidate
+## December 18 Cloudflare adapter 15 migration — verified
 
 Adopts the paired AlienX migration: the byte-identical shared
 `cloudflare.config.ts`, deploy-target guard, tests and workflows, with this site's
@@ -15,8 +15,21 @@ are removed and `cf` 1.2.0 is pinned. Locally, `npm run check` passed, the
 QUOTE_RATE_LIMITER, ASSETS, TURNSTILE_HOSTNAMES), the built config kept both
 domains and crons, and the responsive and accessibility suites passed 304/304.
 Quote fields, recipients and credentials are unchanged; no quote was submitted.
-The first production `cf deploy` is unproven until merge. Supersedes Dependabot
-#140. Exact-head CI, merge and production evidence are not yet recorded.
+Supersedes Dependabot #140, which was closed.
+
+[PR #147](https://github.com/Cassileigh/cleaning-by-cassi/pull/147) head
+`6d638eea7b277ad215bd3a42c5f471bbc39df015` passed all five exact-head checks and
+merged as `b048b3d89ea8f4f13edb29b080eb6292d9f86925`. On main, Quality,
+Responsive, Accessibility and Lighthouse passed; Safari was cancelled three times
+without running because no macOS runner was acquired, then passed on the fourth
+attempt, after which Release Approval moved `cleaning-ci-approved-main` to the merge
+SHA. The first production build (`9115bd0c`) failed closed before deploying: it
+timed out waiting for that approval. Its single retry, build `dbb9dffb`, logged
+`CI approved main b048b3d…`, verified the deploy target and ran `cf deploy`,
+keeping both crons and the same bindings (version `8438d4e3`). The push Production
+Smoke run (re-run after the deploy) and Production Integrity passed; both hostnames
+serve `/api/release` revision `b048b3d`. Operator Alerts #148 and #149 recorded
+the pre-deploy Smoke failures and were closed with that evidence.
 
 ## December 18 Playwright 1.66.0 test tooling — verified
 
