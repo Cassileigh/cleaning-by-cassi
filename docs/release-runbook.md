@@ -109,6 +109,14 @@ Old healthy deployment, CodeQL completion or release endpoint alone is insuffici
 Investigate mixed revision/policy. Daily/manual checks remain available; Integrity
 is post-deployment, never a circular pre-deployment requirement.
 
+HSTS preload: both apexes were submitted to hstspreload.org on December 18, 2026.
+Before adding any DNS name under the domain, make sure it serves valid HTTPS
+(Cloudflare-proxied or with its own certificate); browsers will refuse plain HTTP
+for every subdomain. While listed, do not drop `preload`, `includeSubDomains` or the
+one-year max-age from the Worker header or the Cloudflare edge HSTS setting. Removal
+goes through hstspreload.org's removal form and takes months to reach browsers.
+Check status at `https://hstspreload.org/api/v2/status?domain=<apex>`.
+
 ## Recovery and account evidence
 
 tests/deployment-rehearsal.test.mjs invokes actual npm deploy with mocked evidence

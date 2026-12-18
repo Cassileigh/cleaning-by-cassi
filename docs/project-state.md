@@ -4,6 +4,26 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 18 HSTS preload and TypeScript 7 type check — candidate
+
+Both owner-approved. Both zones already sent `max-age=31536000; includeSubDomains;
+preload` from Cloudflare's edge HSTS setting, with Always Use HTTPS on and a 301
+from HTTP to HTTPS on the apex and www; hstspreload.org's eligibility check
+returned no errors or warnings. All web hostnames in both zones are Cloudflare-proxied HTTPS; this zone serves
+only the apex and www. alienxsmarthome.com and cleaningbycassi.com
+were submitted on December 18 and both report `pending`; browser-list inclusion is
+not yet evidence. The Worker header, `public/_headers` and the integrity contract
+now include `preload`, so the directive no longer depends only on the dashboard
+setting.
+
+TypeScript 7.1.2 has no classic compiler API (its `typescript` entry exports only
+the version), which `@astrojs/check` 0.9.12 (peer `^5 || ^6`) and the transpiling
+tests require. `typescript` stays 6.0.3, and the exactly pinned `typescript7` alias
+now runs `tsc --noEmit`. Locally it checked the same 121 project files as 6.0.3
+with 0 errors in both repositories and reported a deliberately planted type error.
+Paired with the matching AlienX change. Exact-head CI, merge and production
+evidence are not yet recorded.
+
 ## December 18 Cloudflare adapter 15 migration — verified
 
 Adopts the paired AlienX migration: the byte-identical shared
@@ -1123,7 +1143,8 @@ handoff boundaries if the owner chooses to revisit them.
 
 Header scores are dated observations: September 25 Observatory A+/140, SSL.org
 9/15 headers and later A+/140 repeat. Never add blanket COEP, deprecated XSS filters,
-Clear-Site-Data, HSTS preload or unmonitored reports solely for a score. Preserve
+Clear-Site-Data or unmonitored reports solely for a score. HSTS preload was a
+December 18 owner decision, not a score change. Preserve
 existing protection and prove real-widget compatibility before changing CSP.
 
 ## Cross-project coordination
