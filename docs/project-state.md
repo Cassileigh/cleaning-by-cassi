@@ -4,7 +4,7 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 shared dependency audit repair — candidate
+## December 18 shared dependency audit repair — verified
 
 Unchanged main `7af61f0e99f15415d1526349d09b69b8183e9bf4` failed the
 mandatory all-severity audit on the same shared lock graph as AlienX: ws
@@ -18,8 +18,23 @@ to css-select 7.0.0 / css-what 8.1.0. It supersedes the ws/minimatch intent of
 #135. Playwright stays at 1.65.2 because 1.66.1 failed the AlienX WebKit contact
 keyboard test; the test was not weakened. AlienX's footer whitespace correction
 does not apply here: this site's footer is a single text node. Site content,
-quote fields, recipients and credentials are unchanged. Exact-head CI, merge
-and production evidence are not yet recorded.
+quote fields, recipients and credentials are unchanged. `verify:peer` stopped in
+both directions on AlienX's unclassified `src/components/AnimatedReasonCard.astro`;
+shared pins, overrides, scripts, workflow pins and all 588 normalized lock entries
+were compared directly and matched.
+
+[PR #139](https://github.com/Cassileigh/cleaning-by-cassi/pull/139) head
+`0ca461bf601fe78b128a89ab378308214c5d431f` matched the Node 22 prepared-source
+receipt and passed all five exact-head checks, then merged as
+`76f52494fa3e98839e9e8781697c4fe1149925f8`. All five resulting-main push
+checks passed and `cleaning-ci-approved-main` pointed to that exact commit.
+Cloudflare Workers Build `e99fabc9-2270-407e-9818-7a10129c4847` succeeded,
+followed by [push Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50224202597)
+and [post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50225030436),
+both successful. Three cache-busted reads from each production hostname returned
+HTTP 200 and that exact revision. Superseded PRs #131, #134, #135, #136, #137
+and #138 were closed. No quote request or email was sent; this verifies
+deployment, not a real quote journey, inbox receipt or physical-device acceptance.
 
 ## November 25 dependency and Safari release — verified
 
