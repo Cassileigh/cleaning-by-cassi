@@ -4,7 +4,7 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 HSTS preload and TypeScript 7 type check — candidate
+## December 18 HSTS preload and TypeScript 7 type check — verified
 
 Both owner-approved. Both zones already sent `max-age=31536000; includeSubDomains;
 preload` from Cloudflare's edge HSTS setting, with Always Use HTTPS on and a 301
@@ -21,8 +21,29 @@ the version), which `@astrojs/check` 0.9.12 (peer `^5 || ^6`) and the transpilin
 tests require. `typescript` stays 6.0.3, and the exactly pinned `typescript7` alias
 now runs `tsc --noEmit`. Locally it checked the same 121 project files as 6.0.3
 with 0 errors in both repositories and reported a deliberately planted type error.
-Paired with the matching AlienX change. Exact-head CI, merge and production
-evidence are not yet recorded.
+Paired with AlienX #202.
+
+[PR #151](https://github.com/Cassileigh/cleaning-by-cassi/pull/151) head
+`4a1c0b318b609c35b10b2fc6ce6efae8383a060c` passed all five exact-head checks and
+merged as `801671e281bf21a532d62751206d914ff74bb8fd`. A GitHub outage around 20:07
+UTC failed Responsive, Accessibility, Lighthouse and CodeQL `Analyze (actions)` at
+checkout, so no tests ran; Responsive needed a second re-run after its first also
+hit the outage. The first Lighthouse measurement then failed one sample: homepage
+sample 1 scored performance 0.79 (minimum 0.85) with 758 ms total blocking time.
+Its diagnostics showed a single 2,459 ms Style & Layout stall, against about 190 ms
+in samples 2 and 3 on identical bytes. The PR changed no CSS, markup or client
+script, and a local run of the gate passed. The failure was recorded on the PR
+before one re-measurement, which scored the homepage 0.97/0.98/0.97. The
+default-setup CodeQL run cannot be retried through the API and is not a required
+check. On main, Safari got no macOS runner once, then passed. The first production
+build (`ba3ffa84`) failed closed on the approval timeout; its single retry,
+`f02f8fdf`, logged `CI approved main 801671e…` and deployed version `90056310` with
+both crons. Push and scheduled Smoke failed before the deploy and passed on re-run
+(Operator Alerts #152 and #153 closed). A scheduled Smoke event cancelled the
+Smoke-triggered Integrity run through its concurrency group, so Integrity ran
+manually on `main` (run 50389169080) and passed. Both hostnames serve
+`/api/release` revision `801671e` with `Strict-Transport-Security:
+max-age=31536000; includeSubDomains; preload`.
 
 ## December 18 Cloudflare adapter 15 migration — verified
 
