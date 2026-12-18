@@ -1,8 +1,25 @@
 # Cleaning by Cassi — current state
 
-Updated November 25, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated December 18, 2026; September 30 consolidation retained. This is the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
+
+## December 18 shared dependency audit repair — candidate
+
+Unchanged main `7af61f0e99f15415d1526349d09b69b8183e9bf4` failed the
+mandatory all-severity audit on the same shared lock graph as AlienX: ws
+(GHSA-37g9-w4hg-h9qr, high), semver (GHSA-rfgr-cjwv-66j6, moderate), three
+css-what advisories (moderate) and minimatch (GHSA-3924-r96c-gp9w, low). Open
+Dependabot PRs #134, #136, #137 and #138 failed Quality on this baseline; #131
+is superseded. This candidate adopts the AlienX counterpart
+[AlienX #190](https://github.com/AlienX420710/alienx-smarthome/pull/190):
+latest same-major pins, actions/setup-node v7.2.0 and a scoped `svgo` override
+to css-select 7.0.0 / css-what 8.1.0. It supersedes the ws/minimatch intent of
+#135. Playwright stays at 1.65.2 because 1.66.1 failed the AlienX WebKit contact
+keyboard test; the test was not weakened. AlienX's footer whitespace correction
+does not apply here: this site's footer is a single text node. Site content,
+quote fields, recipients and credentials are unchanged. Exact-head CI, merge
+and production evidence are not yet recorded.
 
 ## November 25 dependency and Safari release — verified
 
