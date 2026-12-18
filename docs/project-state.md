@@ -4,15 +4,39 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 18 mobile navigation edge fade — candidate
+## December 18 Playwright 1.66.0 test tooling — candidate
+
+Adopts the paired AlienX change: `@playwright/test` moves from 1.65.2 to 1.66.0
+(test-only). Dependabot #141 with exactly this lock change passed all five
+exact-head checks, including Safari / WebKit. 1.66.1 stays excluded because its
+single AlienX Safari run failed the contact keyboard test; that root cause is
+unresolved and recorded in AlienX. Quote fields, recipients and credentials are
+unchanged. Supersedes Dependabot #141. Exact-head CI, merge and production
+evidence are not yet recorded.
+
+## December 18 mobile navigation edge fade — verified
 
 Adopts the paired AlienX change. The shared `public/navigation.js` and its unit
 test are byte-identical to AlienX; the rail gains `data-overflow` edge tokens,
 and this site's header styles fade only the clipped edges, removing the fade while
 a rail link has keyboard focus. Local Chromium checks at 320 and 390px showed
 `end` on home, `start` on the quote page and `start end` on pricing. Quote fields,
-recipients and credentials are unchanged. Exact-head CI, merge and production
-evidence are not yet recorded.
+recipients and credentials are unchanged.
+
+[PR #144](https://github.com/Cassileigh/cleaning-by-cassi/pull/144) head
+`4d35a8eade4c0d4e3c1176a02c06d353ab1097e6` matched the prepared-source receipt,
+passed all five exact-head checks and merged as
+`05a3c88f30efbdf48ddd4c8742ffa846448f5b8c`, linked with
+[AlienX #195](https://github.com/AlienX420710/alienx-smarthome/pull/195). All
+resulting-main push checks passed and `cleaning-ci-approved-main` pointed to
+that exact commit. Cloudflare Workers Build
+`48fbdec1-6e70-4ba4-b3ff-d4d1f35e4ea5` succeeded, followed by
+[push Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50232239668)
+and [post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50233211373),
+both successful. Three cache-busted reads from each production hostname returned
+HTTP 200 and that exact revision. Live Chromium at 390px showed `end` on home,
+`start` on the quote page and `start end` on pricing. This verifies deployment
+only; no quote was submitted.
 
 ## December 18 shared viewport activation engine — verified
 
