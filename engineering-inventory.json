@@ -194,6 +194,10 @@
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
+    "public/particle-field.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
     "public/quote-form.js": {
       "kind": "adapter",
       "reason": "Quote fields, challenge action, response/error copy, FormData encoder and form/receipt selectors for shared client engines.",
@@ -639,6 +643,10 @@
     "tests/navigation.test.mjs": {
       "kind": "site-test",
       "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "tests/particle-field.test.mjs": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
     "tests/preflight-contract.test.cjs": {
       "kind": "shared",

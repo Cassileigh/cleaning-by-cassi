@@ -170,6 +170,21 @@ elements inactive. It re-evaluates on media, preference, resize and Astro page
 loads, disconnects before swaps and binds once per selector. A site that does not
 include it is unaffected.
 
+## Shared particle field
+
+`public/particle-field.js` fills containers with decorative particles. The
+including page passes `data-particles` JSON: container selector, particle class,
+particles per container (1–40), time zone, size and duration ranges, a theme list
+and a fallback theme. Each theme names SVG symbol ids already in the page and hex
+colors, and is either a fixed `MM-DD` range (which may wrap the new year) or the
+`daysBefore` days up to the `n`th weekday of a month. The first matching theme
+wins. Names, symbols and colors are validated; anything else stops the engine.
+Each particle is an `aria-hidden` span with an SVG `<use>` and CSS variables
+(`--particle-x`, `-y`, `-size`, `-duration`, `-delay`, `-drift`, `-spin`,
+`-color`); the page's CSS animates it and handles motion preferences. Containers
+are marked with `data-particle-theme`, filled once, and new ones are filled on
+Astro page loads. A site that does not include it is unaffected.
+
 ## Shared application primitives
 
 `src/worker.ts`, `src/mail.ts` and `src/email-health.ts` are identical across both

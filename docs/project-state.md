@@ -4,6 +4,15 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 22 shared particle field engine — candidate
+
+Adopts AlienX's holiday hero cube engine as shared engineering. The new
+`public/particle-field.js` engine, its unit test and the shared peer-list
+entries are byte-identical to AlienX. This site does not load the engine, so
+its pages, quote fields, recipients and credentials are unchanged. Locally the
+unit test passed and `verify:peer` passed in both directions with complete
+inventories and no pending extraction. CI and production evidence are pending.
+
 ## December 18 HSTS preload and TypeScript 7 type check — verified
 
 Both owner-approved. Both zones already sent `max-age=31536000; includeSubDomains;
