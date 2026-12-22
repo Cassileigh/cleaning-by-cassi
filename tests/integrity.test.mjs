@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 const headers = () =>
   new Headers({
     'content-security-policy':
-      "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; img-src 'self' data:; upgrade-insecure-requests",
+      "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'none'; script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com; frame-src https://challenges.cloudflare.com; connect-src 'self' https://challenges.cloudflare.com; style-src 'self'; font-src 'self'; img-src 'self' data:; upgrade-insecure-requests",
     'x-permitted-cross-domain-policies': 'none',
     'cross-origin-opener-policy': 'same-origin',
     'x-content-type-options': 'nosniff',
@@ -22,6 +22,22 @@ const headers = () =>
   });
 test('integrity accepts the intended script and response policy', () =>
   assertHeaders(headers()));
+for (const [from, to] of [
+  [' https://static.cloudflareinsights.com', ''],
+  [
+    'https://static.cloudflareinsights.com',
+    'https://static.cloudflareinsights.com.evil.example',
+  ],
+  ['https://static.cloudflareinsights.com', 'https://evil.example'],
+])
+  test('integrity rejects a changed analytics script source: ' + to, () => {
+    const h = headers();
+    h.set(
+      'content-security-policy',
+      h.get('content-security-policy').replace(from, to),
+    );
+    assert.throws(() => assertHeaders(h));
+  });
 for (const extra of [
   '; script-src *',
   '; script-src-elem *',

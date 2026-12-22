@@ -625,7 +625,9 @@ test('HTTPS upgrading stays enforced outside the explicit HTTP loopback preview'
     const policy = response.headers.get('content-security-policy');
     assert.equal(policy.includes('upgrade-insecure-requests'), upgraded, url);
     assert.ok(
-      policy.includes("script-src 'self' https://challenges.cloudflare.com"),
+      policy.includes(
+        "script-src 'self' https://challenges.cloudflare.com https://static.cloudflareinsights.com;",
+      ),
     );
   }
 });
