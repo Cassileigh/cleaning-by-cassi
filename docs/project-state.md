@@ -4,14 +4,33 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 22 shared particle field engine — candidate
+## December 22 shared particle field engine — verified
 
 Adopts AlienX's holiday hero cube engine as shared engineering. The new
 `public/particle-field.js` engine, its unit test and the shared peer-list
 entries are byte-identical to AlienX. This site does not load the engine, so
 its pages, quote fields, recipients and credentials are unchanged. Locally the
 unit test passed and `verify:peer` passed in both directions with complete
-inventories and no pending extraction. CI and production evidence are pending.
+inventories and no pending extraction.
+
+[PR #156](https://github.com/Cassileigh/cleaning-by-cassi/pull/156) head
+`bc4ddbb920291122c8d05256bf7606bba314f3e2` merged as
+`6b38e70e811649efc8248ce8cb5f12fb377f5000`, linked with
+[AlienX #204](https://github.com/AlienX420710/alienx-smarthome/pull/204). Its first
+exact-head Lighthouse run failed one sample: homepage sample 1 scored performance
+0.79 (minimum 0.85) with 709 ms total blocking time, against 0.98/0.97 and 0 ms in
+samples 2 and 3 on identical page bytes. Following the PR #151 precedent, this was
+recorded on the PR before one re-measurement, which scored the homepage
+0.97/0.97/0.97; all five exact-head checks then passed. On main, Safari got no
+macOS runner (cancelled with no steps), so the first Workers Build timed out
+waiting for approval and the first Smoke timed out waiting for the revision. The
+Safari re-run passed, `cleaning-ci-approved-main` then named the merged SHA, one
+retry of that exact build succeeded, and the re-run
+[Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50969162751)
+and [post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/50973726205)
+passed. Both production hostnames returned that exact revision. Cloudflare also
+injects its Web Analytics beacon at the edge for browser requests here, and
+`script-src` blocks it; see the AlienX December 22 entry.
 
 ## December 18 HSTS preload and TypeScript 7 type check — verified
 
