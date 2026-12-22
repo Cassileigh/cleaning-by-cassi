@@ -322,6 +322,12 @@ guarantees. The existing object/frame/form/resource restrictions remain enforced
 This is a compatibility disposition, not a claim that stricter CSP was implemented
 or that an injection defect exists.
 
+Cloudflare Web Analytics is owner-approved on both sites: `script-src` allows
+`https://static.cloudflareinsights.com` for the beacon Cloudflare's edge injects (it
+carries Subresource Integrity), and the beacon reports to the same origin's
+`/cdn-cgi/rum`, already allowed by `connect-src 'self'`. Integrity requires exactly
+that host and rejects any other script host.
+
 CBC-09 defers a CSP report collector: no operated destination, retention policy or
 private failure-alert ownership has been provisioned. A collector would receive
 untrusted URLs and potentially sensitive samples. Before enabling one, require an

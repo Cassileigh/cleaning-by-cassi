@@ -4,6 +4,18 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 22 Cloudflare Web Analytics CSP allowance — candidate
+
+Owner decision (December 22): allow Cloudflare Web Analytics on both sites rather
+than disable it. Cloudflare's edge injects its beacon from
+`static.cloudflareinsights.com` for browser requests, and `script-src` had blocked
+it. The shared `src/security.ts` header policy, `astro.config.mjs` generated policy
+and `scripts/integrity-contract.mjs` now allow and require exactly that host; the
+beacon reports to the same origin's `/cdn-cgi/rum` under the existing
+`connect-src 'self'`, so no other directive changed. A local Chromium run with the
+injected tag added loaded the beacon with its integrity hash and no CSP violation.
+Production evidence is pending.
+
 ## December 22 shared particle field engine — verified
 
 Adopts AlienX's holiday hero cube engine as shared engineering. The new
