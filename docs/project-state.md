@@ -4,7 +4,7 @@ Updated December 18, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 22 Cloudflare Web Analytics CSP allowance — candidate
+## December 22 Cloudflare Web Analytics CSP allowance — verified
 
 Owner decision (December 22): allow Cloudflare Web Analytics on both sites rather
 than disable it. Cloudflare's edge injects its beacon from
@@ -14,7 +14,28 @@ and `scripts/integrity-contract.mjs` now allow and require exactly that host; th
 beacon reports to the same origin's `/cdn-cgi/rum` under the existing
 `connect-src 'self'`, so no other directive changed. A local Chromium run with the
 injected tag added loaded the beacon with its integrity hash and no CSP violation.
-Production evidence is pending.
+
+[PR #159](https://github.com/Cassileigh/cleaning-by-cassi/pull/159) head
+`d2b06da9e954b3866656b53425c3daf969216125` passed all five exact-head checks and
+merged as `1ec219ffb84c011e33142c5aaece237a00974b42`, linked with
+[AlienX #206](https://github.com/AlienX420710/alienx-smarthome/pull/206). GitHub
+lacked macOS capacity, so several Safari attempts on the head and on main were
+cancelled with no runner and no steps run. The first Workers Build therefore
+failed closed ("Timed out waiting for required CI; deployment blocked") and Smoke
+failed with it. Once Safari ran and passed, `cleaning-ci-approved-main` named that
+SHA, the build was retried once and succeeded, and
+[Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51064551001) and
+[post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51080373613)
+passed. Both production hostnames returned that exact revision. Live Chromium on
+both hostnames loaded the edge-injected beacon (200) and its report to
+`/cdn-cgi/rum` was accepted (204).
+
+The same check logged one separate CSP block: the edge also injects an inline
+`__CF$cv$params` bot-check script, absent on AlienX. It is not in this
+repository, its content changes per request so it cannot be hashed, and allowing it
+would need `'unsafe-inline'`, so the policy keeps blocking it. The zone's Bot Fight
+Mode and JavaScript detections read as off; what turns the injection on is not
+established.
 
 ## December 22 shared particle field engine — verified
 
