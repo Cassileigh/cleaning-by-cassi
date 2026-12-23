@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem privately
+    url: https://github.com/Cassileigh/cleaning-by-cassi/security/advisories/new
+    about: Only the owners can see it. Please do not open a public issue.
+  - name: Ask about cleaning or a quote
+    url: https://cleaningbycassi.com/quote
+    about: For cleaning questions, go to the website.

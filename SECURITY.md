@@ -4,7 +4,12 @@
 
 If you discover a security vulnerability in Cleaning By Cassi, please report it privately rather than opening a public GitHub issue.
 
-Email security reports to **cassi@cleaningbycassi.com**.
+Use either private route:
+
+- [GitHub's private report form](https://github.com/Cassileigh/cleaning-by-cassi/security/advisories/new) (recommended). Only the owners can see it, and the fix can be worked on there.
+- Email **cassandramorris@cleaningbycassi.com**.
+
+For an ordinary problem that is not a security risk, [open an issue](https://github.com/Cassileigh/cleaning-by-cassi/issues/new/choose).
 
 Please include, when possible:
 
