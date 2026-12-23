@@ -4,6 +4,27 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 23 problem and security reporting — verified
+
+Owner request: clearer ways to report a problem. The repository has a problem form, an
+issue chooser with a private security link, `SECURITY.md` and
+`/.well-known/security.txt` (expires December 22, 2027; renew before then). The
+security contact is the address the website publishes, confirmed by the owner. No page
+changed. The optional D1 binding, uptime reader, drawing script and tests are
+byte-identical to the paired
+[AlienX #227](https://github.com/AlienX420710/alienx-smarthome/pull/227) and unused
+here; no database is configured. Adoption: adapted.
+
+[PR #165](https://github.com/Cassileigh/cleaning-by-cassi/pull/165) head
+`4b00c73d665b06ba206a76c47e4047e7b96e2af1` passed all five exact-head checks and
+merged as `d3b1ae35e0dce844cbca50289447208429ab7fc0`. All 331 local Chromium tests
+passed on the same bytes. On main every push workflow passed first time,
+`cleaning-ci-approved-main` named the merged SHA, the Workers Build succeeded, and
+[Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51354993039) and
+[post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51357492496)
+passed. Both hostnames returned that revision, and the apex served `security.txt` as
+plain text with the corrected contact.
+
 ## December 23 quiet site status page — verified
 
 Owner request: a very subtle status page in this site's own style. `/status` renders
