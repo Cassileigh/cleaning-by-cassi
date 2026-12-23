@@ -24,6 +24,26 @@ async function visibleFocus(target) {
     }),
   ).toBe(true);
 }
+test('site status stays quiet: a footer link, four plain answers, no script', async ({
+  page,
+}) => {
+  await page.goto(origin + '/');
+  await expect(page.locator('header a[href="/status"]')).toHaveCount(0);
+  await page.locator('.footer-links a[href="/status"]').click();
+  await expect(page).toHaveURL(/\/status\/?$/);
+  const main = page.locator('main');
+  await expect(main.locator('h1')).toHaveText('Site status');
+  await expect(main.locator('li')).toHaveCount(4);
+  await expect(main.locator('li').first()).toContainText('Website');
+  await expect(main.locator('li').first()).toContainText('Open');
+  // Without credentials the form cannot accept a quote, so it must not look open.
+  await expect(main.locator('li').nth(1)).toContainText('Needs attention');
+  // The dust stays until everything works.
+  await expect(main.locator('.sweep')).toHaveClass(/dusty/);
+  await expect(main.locator('script')).toHaveCount(0);
+  // Provider names and configuration details stay private on this site.
+  await expect(main).not.toContainText(/turnstile|resend|cloudflare|config/i);
+});
 for (const theme of ['light', 'dark']) {
   for (const route of [
     '/',
@@ -34,6 +54,7 @@ for (const theme of ['light', 'dark']) {
     '/quote-success',
     '/review',
     '/privacy',
+    '/status',
   ]) {
     test(`${theme} keyboard header and skip link on ${route}`, async ({
       page,

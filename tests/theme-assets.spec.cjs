@@ -9,6 +9,7 @@ const routes = [
   '/quote-success/',
   '/review/',
   '/privacy/',
+  '/status/',
 ];
 for (const width of [390, 1280]) {
   test(`homepage deferred sections remain reachable at ${width}px`, async ({

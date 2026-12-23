@@ -201,6 +201,14 @@ CSP and no-referrer policy, preserved through middleware. Cleaning retains its
 generic private schema; AlienX retains its existing configured-check metadata.
 No status request calls a provider or consumes a limiter counter.
 
+`/status` is a deliberately quiet visitor page: a footer link and a Quick links entry,
+no header link and no browser script. A CSS squeegee,
+broom and soap bubbles play once within five seconds, then rest; dust stays on the
+floor, with no cleaning, when something needs attention. It renders the same readiness on
+each request as four generic answers, is no-store, and never names a
+provider or a missing setting. Shared `public/live-signal.js` is present for engine
+parity with AlienX and is not loaded by any page here.
+
 `src/form-engine.ts` owns bounded stream reads with reader cleanup, the bounded
 isolate limiter, Turnstile verification, HTML escaping, email syntax and content
 digests. Site routes still own their field schemas, limits, response copy and
@@ -277,7 +285,7 @@ client routing and preference controls activate only where configured. Shared
 `site-preferences.js`, `status-response.js`, `status-dashboard.js` and
 `command-palette.js` separate behavior from site commands, labels and controls.
 Status/palette requests abort on page departure; optional engines do not add UI.
-Cleaning's `CommandPalette.astro` supplies ten local page/anchor destinations to
+Cleaning's `CommandPalette.astro` supplies eleven local page/anchor destinations to
 the unchanged shared palette engine. A visible header Quick links button and
 Ctrl/Cmd+K open the native dialog on every layout page. Search, arrow selection,
 Enter, Tab containment, Escape and return-to-opener focus use the shared engine.

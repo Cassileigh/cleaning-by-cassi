@@ -27,6 +27,7 @@ test('Lighthouse preserves budgets and the receipt-only SEO exception', () => {
     '/review',
     '/privacy',
     '/terms',
+    '/status',
   ]);
   assert.deepEqual(config.noindexRoutes, ['/quote-success']);
   assert.ok(
