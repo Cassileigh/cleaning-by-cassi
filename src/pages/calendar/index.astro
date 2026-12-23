@@ -1,0 +1,306 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  addDays,
+  clock,
+  listVisits,
+  localDay,
+  longDay,
+  longMonth,
+  nextMonth,
+  validDay,
+  weekday,
+  type Visit,
+} from '../../account/calendar';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return Astro.redirect('/account', 303);
+
+const today = localDay();
+const asked = Astro.url.searchParams.get('month') ?? '';
+const month = validDay(`${asked}-01`) ? asked : today.slice(0, 7);
+const first = `${month}-01`;
+const last = addDays(`${nextMonth(month)}-01`, -1);
+const from = addDays(first, -weekday(first));
+const to = addDays(last, 6 - weekday(last));
+
+let visits: Visit[] = [];
+let failed = false;
+try {
+  visits = await listVisits(bindings.ACCOUNTS!, from, to);
+} catch {
+  console.error('Calendar could not be read.');
+  failed = true;
+}
+const byDay = Map.groupBy(visits, ({ on }) => on);
+const weeks: string[][] = [];
+for (let day = from; day <= to; day = addDays(day, 7))
+  weeks.push(Array.from({ length: 7 }, (_, index) => addDays(day, index)));
+const agenda = [...byDay].filter(([day]) => day >= first && day <= last);
+const notices: Record<string, string> = {
+  saved: 'Saved.',
+  removed: 'Taken off the calendar.',
+  missing: 'That visit isn’t on the calendar any more.',
+};
+const key = Astro.url.searchParams.get('notice') ?? '';
+const notice = failed
+  ? 'The calendar can’t be opened right now. Please try again soon.'
+  : Object.hasOwn(notices, key)
+    ? notices[key]
+    : '';
+const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
+---
+
+<PageLayout
+  title="Calendar | Cleaning by Cassi"
+  description="The private Cleaning by Cassi calendar."
+  noindex
+>
+  <div class="top">
+    <h1>{longMonth(month)}</h1>
+    <a
+      class="add"
+      href={`/calendar/edit?date=${today >= first && today <= last ? today : first}`}
+    >
+      Add a cleaning
+    </a>
+  </div>
+  <nav class="months" aria-label="Months">
+    <a href={`/calendar?month=${nextMonth(month, -1)}`}>
+      ← {longMonth(nextMonth(month, -1)).split(' ')[0]}
+    </a>
+    {month !== today.slice(0, 7) && <a href="/calendar">This month</a>}
+    <a href={`/calendar?month=${nextMonth(month)}`}>
+      {longMonth(nextMonth(month)).split(' ')[0]} →
+    </a>
+  </nav>
+  {notice && (
+    <p class="notice" role="status">
+      {notice}
+    </p>
+  )}
+  <table>
+    <caption class="sr-only">Cleanings in{longMonth(month)}</caption>
+    <thead>
+      <tr>
+        {names.map((name) => (
+          <th scope="col">{name}</th>
+        ))}
+      </tr>
+    </thead>
+    <tbody>
+      {weeks.map((week) => (
+        <tr>
+          {week.map((day) => (
+            <td
+              class:list={{
+                outside: !day.startsWith(month),
+                today: day === today,
+                busy: byDay.has(day),
+              }}
+            >
+              <a
+                class="day"
+                href={`/calendar/edit?date=${day}`}
+                aria-label={`Add a cleaning on ${longDay(day)}`}
+                aria-current={day === today ? 'date' : undefined}
+              >
+                {Number(day.slice(8))}
+              </a>
+              {(byDay.get(day) ?? []).map((visit) => (
+                <a class="visit" href={visitLink(visit)}>
+                  <span>{clock(visit.start_time)}</span> {visit.client}
+                </a>
+              ))}
+            </td>
+          ))}
+        </tr>
+      ))}
+    </tbody>
+  </table>
+  <section class="agenda" aria-label="This month’s cleanings">
+    {agenda.map(([day, list]) => (
+      <>
+        <h2>{day === today ? 'Today' : longDay(day)}</h2>
+        <ul>
+          {list.map((visit) => (
+            <li>
+              <a href={visitLink(visit)}>
+                <strong>{visit.client}</strong>
+                <span>
+                  {clock(visit.start_time)} –{' '}
+                  {clock(visit.start_time, visit.minutes)}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ul>
+      </>
+    ))}
+    {!agenda.length && !failed && <p>Nothing booked this month yet.</p>}
+  </section>
+  <p class="foot">
+    <a href="/account">Your account</a>
+  </p>
+</PageLayout>
+
+<style>
+  .top,
+  .months {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.75rem 1.5rem;
+  }
+  h1 {
+    margin: 0;
+    font-size: clamp(2.2rem, 5vw, 3.6rem);
+  }
+  .add {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font-weight: 700;
+  }
+  .months {
+    margin: 1rem 0;
+  }
+  .months a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  table {
+    table-layout: fixed;
+  }
+  th {
+    padding: 0.4rem 0;
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 600;
+  }
+  td {
+    height: 7rem;
+    padding: 0.3rem;
+    border: 1px solid var(--border);
+    vertical-align: top;
+  }
+  .outside {
+    background: var(--surface-soft);
+  }
+  .day {
+    display: grid;
+    place-items: center;
+    width: 2rem;
+    height: 2rem;
+    border-radius: 50%;
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .outside .day {
+    color: var(--muted);
+    font-weight: 400;
+  }
+  .today .day {
+    background: #6f14d9;
+    color: #fff;
+  }
+  .visit {
+    display: block;
+    margin-top: 0.25rem;
+    padding: 0.3rem 0.45rem;
+    border-left: 3px solid var(--pink);
+    border-radius: 6px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-size: 0.8rem;
+    font-weight: 600;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+  }
+  .visit span {
+    display: block;
+    font-weight: 400;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 2px;
+  }
+  .agenda {
+    display: none;
+  }
+  .foot {
+    margin: 1.5rem 0 0;
+  }
+  @media (max-width: 760px) {
+    td {
+      height: auto;
+      padding: 0.15rem 0 0.5rem;
+      border-width: 1px 0;
+    }
+    .day {
+      position: relative;
+      width: 2.4rem;
+      height: 2.4rem;
+      margin: 0 auto;
+    }
+    .busy .day::after {
+      content: '';
+      position: absolute;
+      bottom: -0.35rem;
+      width: 0.45rem;
+      height: 0.45rem;
+      border-radius: 50%;
+      background: var(--pink);
+    }
+    .visit {
+      display: none;
+    }
+    .agenda {
+      display: block;
+      margin-top: 1.5rem;
+    }
+    .agenda h2 {
+      margin: 1.25rem 0 0;
+      font-size: 1.35rem;
+    }
+    .agenda ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    .agenda li a {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 0 1rem;
+      padding: 0.75rem 0;
+      border-bottom: 1px solid var(--border);
+      color: var(--ink);
+      overflow-wrap: anywhere;
+    }
+    .agenda span {
+      color: var(--muted);
+    }
+  }
+</style>

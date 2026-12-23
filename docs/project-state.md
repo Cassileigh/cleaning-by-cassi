@@ -4,6 +4,15 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 23 private calendar — release pending
+
+Owner request: a calendar for this site alone. Both owners can add, change, cancel and
+repeat cleanings at `/calendar`. See the
+[contract](quote-security-contract.md#private-calendar). Production migration
+`0002_calendar.sql` adds two empty tables and is applied before merge. Reading Apple
+Calendar, customer accounts and Home Assistant are not built. The owner dropped the
+supply list idea. Adoption: site-only.
+
 ## December 23 account sign-in — release pending
 
 Owner request: a login built into this site, starting with the two owners, then a
@@ -11,7 +20,7 @@ calendar, customer accounts and Home Assistant. `/account` signs in with an emai
 code and lists signed-in devices. It is linked from the footer and Quick links. See the
 [sign-in chain](quote-security-contract.md#account-sign-in-chain). The production
 database exists, migration `0001_accounts.sql` is applied and the two owners are in it.
-Passkeys, calendar, customer accounts and supply lists are not built. Adoption: site-only.
+Passkeys and customer accounts are not built. Adoption: site-only.
 The comment on `worker.database` in the shared `cloudflare.config.ts` still says such a
 database is only read; correct it with the next paired change.
 

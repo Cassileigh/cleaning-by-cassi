@@ -840,6 +840,36 @@
     "tests/sign-in.spec.cjs": {
       "kind": "site-test",
       "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "src/pages/calendar/index.astro": {
+      "kind": "site-template",
+      "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
+    },
+    "src/pages/calendar/edit.astro": {
+      "kind": "site-template",
+      "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
+    },
+    "src/account/calendar.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only private calendar rules and records; form parsing and field checks use shared engines.",
+      "engines": [
+        "parseFormRequest",
+        "validateFields",
+        "validCalendarDate",
+        "validPhone"
+      ]
+    },
+    "tests/calendar.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "tests/calendar.spec.cjs": {
+      "kind": "site-test",
+      "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "tests/account-harness.mjs": {
+      "kind": "site-test",
+      "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
     }
   }
 }

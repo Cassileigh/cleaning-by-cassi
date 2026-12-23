@@ -76,6 +76,19 @@ there cannot stop a quote.
 `node --test tests/sign-in.test.mjs` runs the real handler against the real migration
 with network and mail mocked. `tests/sign-in.spec.cjs` covers the page.
 
+## Private calendar
+
+`/calendar` and `/calendar/edit` answer only a signed-in person whose role is `owner`;
+everyone else is sent to `/account`, for reading and for changes. Rules live in
+`src/account/calendar.ts`. Form POSTs need an exact `Origin`, the bounded shared parser
+and named field limits. Pages are `no-store`, noindex and left out of the sitemap. Logs
+never hold client details. Dates are Central wall-clock text, so clock changes do not
+move a visit. Changing "this and later" ends the old run and starts a new one, which
+keeps past visits as they were. The form asks people not to write door or alarm codes.
+
+`tests/calendar.test.mjs` covers the rules. `tests/calendar.spec.cjs` signs in to the
+local preview's own throwaway database, never a real one.
+
 ## Regression checks
 
 Run `node --test tests/api-contract.test.mjs`. The tests execute the actual TypeScript handlers with Worker bindings and all external requests mocked; they send no email. CI runs these tests before the build, type check, Worker dry run and dependency audit. Production smoke checks use a deliberately invalid Turnstile token and do not test successful email delivery.
