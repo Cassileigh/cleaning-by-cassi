@@ -33,6 +33,19 @@ export function readCookie(request: Request, name: string) {
 const cookie = (name: string, value: string, seconds: number) =>
   `${name}=${value}; Path=/; Max-Age=${seconds}; Secure; HttpOnly; SameSite=Lax`;
 
+/** The signed-in owner, or null for everyone else and whenever it cannot be known. */
+export async function currentOwner(request: Request, env: AccountBindings) {
+  try {
+    const person =
+      env.ACCOUNTS &&
+      (await findSession(env.ACCOUNTS, readCookie(request, SESSION_COOKIE)));
+    return person?.role === 'owner' ? person : null;
+  } catch {
+    console.error('Sign-in could not be checked.');
+    return null;
+  }
+}
+
 function back(notice?: string, cookies: string[] = []) {
   const headers = new Headers({
     Location: '/account' + (notice ? `?notice=${notice}` : ''),

@@ -14,7 +14,13 @@
     "/status",
     "/account"
   ],
-  "noindexRoutes": ["/quote-success", "/account"],
+  "noindexRoutes": [
+    "/quote-success",
+    "/account",
+    "/calendar",
+    "/calendar/edit",
+    "/calendar/day"
+  ],
   "browser": {
     "themeKey": null,
     "themeAttribute": null,
@@ -40,6 +46,7 @@
         "tests/accessibility.spec.cjs",
         "tests/theme-assets.spec.cjs",
         "tests/sign-in.spec.cjs",
+        "tests/calendar.spec.cjs",
         "tests/quote-interactions.spec.cjs",
         "tests/navigation.spec.cjs",
         "tests/keyboard.spec.cjs",

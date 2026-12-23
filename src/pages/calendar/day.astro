@@ -1,0 +1,106 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import DayPlan from '../../components/DayPlan.astro';
+import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  addDays,
+  asStop,
+  listVisits,
+  localDay,
+  longDay,
+  validDay,
+  type Visit,
+} from '../../account/calendar';
+import { planDay } from '../../account/route';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return Astro.redirect('/account', 303);
+
+const asked = Astro.url.searchParams.get('on') ?? '';
+const today = localDay();
+const day = validDay(asked) ? asked : today;
+let visits: Visit[] = [];
+let failed = false;
+try {
+  visits = await listVisits(bindings.ACCOUNTS!, day, day);
+} catch {
+  console.error('Calendar day could not be read.');
+  failed = true;
+}
+const plan = planDay(visits.map(asStop));
+---
+
+<PageLayout
+  title="Day Plan | Cleaning by Cassi"
+  description="One day on the private Cleaning by Cassi calendar."
+  noindex
+>
+  <div class="page">
+    <h1>{day === today ? 'Today' : longDay(day)}</h1>
+    <nav aria-label="Days">
+      <a href={`/calendar/day?on=${addDays(day, -1)}`}>← Day before</a>
+      <a href={`/calendar?month=${day.slice(0, 7)}`}>Month</a>
+      <a href={`/calendar/day?on=${addDays(day, 1)}`}>Next day →</a>
+    </nav>
+    {failed ? (
+      <p>The calendar can’t be opened right now. Please try again soon.</p>
+    ) : visits.length ? (
+      <DayPlan plan={plan} />
+    ) : (
+      <p>Nothing booked. Enjoy the day, or fill it.</p>
+    )}
+    <a class="add" href={`/calendar/edit?date=${day}`}>
+      Add a cleaning
+    </a>
+    {plan.legs.length > 0 && (
+      <p class="hint">
+        Drive times are estimates between ZIP codes. Client addresses are never
+        sent to a map service.
+      </p>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .page {
+    max-width: 38rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    margin: 0 0 1rem;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .add {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    margin-top: 1.5rem;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font-weight: 700;
+  }
+  .hint {
+    margin: 1.25rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+</style>

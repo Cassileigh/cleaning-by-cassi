@@ -1,0 +1,562 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import DayPlan from '../../components/DayPlan.astro';
+import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  changeCalendar,
+  clock,
+  DURATIONS,
+  emptyFields,
+  findVisit,
+  knownClients,
+  length,
+  localDay,
+  longDay,
+  PROBLEMS,
+  REPEATS,
+  validDay,
+  visitFields,
+  type Fields,
+  type Fit,
+  type Offer,
+  type Visit,
+} from '../../account/calendar';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return Astro.redirect('/account', 303);
+
+const params = Astro.url.searchParams;
+const asked = params.get('date') ?? '';
+let visit: Visit | null = null;
+let fields: Fields = emptyFields(validDay(asked) ? asked : localDay());
+let problems: (keyof Fields)[] = [];
+let fit: Fit | null = null;
+let held = false;
+let later = false;
+let clients: string[] = [];
+let failed = false;
+try {
+  const db = bindings.ACCOUNTS!;
+  if (params.has('id')) {
+    visit = await findVisit(db, params.get('id'), params.get('on'));
+    if (!visit) return Astro.redirect('/calendar?notice=missing', 303);
+    fields = visitFields(visit);
+  }
+  if (Astro.request.method === 'POST') {
+    const result = await changeCalendar(db, owner.id, Astro.request);
+    if (result.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: result.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (result.outcome === 'missing')
+      return Astro.redirect('/calendar?notice=missing', 303);
+    if (result.outcome === 'done')
+      return Astro.redirect(
+        `/calendar?month=${result.day.slice(0, 7)}&notice=${result.notice}`,
+        303,
+      );
+    ({ fields, later } = result);
+    if (result.outcome === 'check') {
+      problems = result.problems;
+      Astro.response.status = 400;
+    } else ({ fit, held } = result);
+  }
+  clients = await knownClients(db);
+} catch {
+  console.error('Calendar change failed.');
+  failed = true;
+  Astro.response.status = 503;
+}
+const repeating = !!visit && visit.repeats !== 'none';
+const offered = ({ date, time, drive, near, known }: Offer) =>
+  `${date === fields.date ? '' : `${longDay(date)}, `}${clock(time)}${known ? ` · about ${drive} min from ${near}` : ` · next to ${near}`}`;
+const invalid = (name: keyof Fields) =>
+  problems.includes(name)
+    ? ({
+        'aria-invalid': 'true',
+        'aria-describedby': `${name}-problem`,
+      } as const)
+    : {};
+---
+
+<PageLayout
+  title="Edit Calendar | Cleaning by Cassi"
+  description="Add or change a cleaning on the private calendar."
+  noindex
+>
+  <div class="editor">
+    <h1>{visit ? 'Change a cleaning' : 'Add a cleaning'}</h1>
+    {visit && <p class="lead">{longDay(visit.on)}</p>}
+    {(failed || problems.length > 0) && (
+      <p class="notice" role="alert">
+        {failed
+          ? 'That couldn’t be saved right now. Go back to keep what you typed, then try again.'
+          : 'Almost there. Please check the marked fields.'}
+      </p>
+    )}
+    {!failed && (
+      <form method="post" id="cleaning">
+        {/* Pressing Enter uses the first button, so make that one harmless. */}
+        <button type="submit" name="do" value="check" hidden>
+          See how it fits
+        </button>
+        {fit && (
+          <section class="fit" aria-labelledby="fit-title">
+            <h2 id="fit-title">
+              {fit.problems.length
+                ? 'Let’s look at this one'
+                : fit.plan.stops.length > 1
+                  ? 'That fits nicely ✨'
+                  : 'The day is wide open'}
+            </h2>
+            {fit.problems.map((problem) => (
+              <p class="warn" role="alert">
+                {problem}
+              </p>
+            ))}
+            <p class="lead">
+              {longDay(fields.date)}, {clock(fields.time)}
+            </p>
+            <DayPlan plan={fit.plan} />
+            {[
+              { title: 'Better times that day', list: fit.sameDay },
+              { title: 'Days you’re already nearby', list: fit.otherDays },
+            ].map(
+              ({ title, list }) =>
+                list.length > 0 && (
+                  <>
+                    <h3>{title}</h3>
+                    <div class="offers">
+                      {list.map((offer) => (
+                        <button
+                          class="quiet"
+                          type="submit"
+                          name="use"
+                          value={`${offer.date} ${offer.time}`}
+                        >
+                          {offered(offer)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ),
+            )}
+            <div class="actions">
+              <button
+                type="submit"
+                name="do"
+                value={fit.problems.length ? 'anyway' : 'save'}
+              >
+                {fit.problems.length ? 'Save it anyway' : 'Save'}
+              </button>
+              {held && <span class="hint">Not saved yet.</span>}
+            </div>
+          </section>
+        )}
+        {visit && (
+          <>
+            <input type="hidden" name="id" value={visit.id} />
+            <input type="hidden" name="on" value={visit.on} />
+          </>
+        )}
+        {repeating && (
+          <fieldset>
+            <legend>Change</legend>
+            <label>
+              <input type="radio" name="scope" value="one" checked={!later} />{' '}
+              Only this visit
+            </label>
+            <label>
+              <input type="radio" name="scope" value="later" checked={later} />{' '}
+              This and later visits
+            </label>
+          </fieldset>
+        )}
+        <datalist id="clients">
+          {clients.map((client) => (
+            <option value={client} />
+          ))}
+        </datalist>
+        <label>
+          Client
+          <input
+            name="client"
+            value={fields.client}
+            maxlength="100"
+            autocomplete="off"
+            list="clients"
+            required
+            {...invalid('client')}
+          />
+        </label>
+        {problems.includes('client') && (
+          <span class="field-error" id="client-problem">
+            {PROBLEMS.client}
+          </span>
+        )}
+        <div class="pair">
+          <div>
+            <label>
+              Date
+              <input
+                type="date"
+                name="date"
+                value={fields.date}
+                min="2020-01-01"
+                max="2099-12-31"
+                required
+                {...invalid('date')}
+              />
+            </label>
+            {problems.includes('date') && (
+              <span class="field-error" id="date-problem">
+                {PROBLEMS.date}
+              </span>
+            )}
+          </div>
+          <div>
+            <label>
+              Start time
+              <input
+                type="time"
+                name="time"
+                value={fields.time}
+                required
+                {...invalid('time')}
+              />
+            </label>
+            {problems.includes('time') && (
+              <span class="field-error" id="time-problem">
+                {PROBLEMS.time}
+              </span>
+            )}
+          </div>
+          <div>
+            <label>
+              How long
+              <select name="minutes" {...invalid('minutes')}>
+                {DURATIONS.map((minutes) => (
+                  <option
+                    value={minutes}
+                    selected={String(minutes) === fields.minutes}
+                  >
+                    {length(minutes)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {problems.includes('minutes') && (
+              <span class="field-error" id="minutes-problem">
+                {PROBLEMS.minutes}
+              </span>
+            )}
+          </div>
+          <div>
+            <label>
+              Repeats
+              <select name="repeats" {...invalid('repeats')}>
+                {REPEATS.map(([value, name]) => (
+                  <option value={value} selected={value === fields.repeats}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {problems.includes('repeats') && (
+              <span class="field-error" id="repeats-problem">
+                {PROBLEMS.repeats}
+              </span>
+            )}
+          </div>
+        </div>
+        <label>
+          Repeat until (optional)
+          <input
+            type="date"
+            name="until"
+            value={fields.until}
+            max="2099-12-31"
+            {...invalid('until')}
+          />
+        </label>
+        {problems.includes('until') && (
+          <span class="field-error" id="until-problem">
+            {PROBLEMS.until}
+          </span>
+        )}
+        {repeating && (
+          <p class="hint">
+            Repeats only change when you choose “This and later visits”.
+          </p>
+        )}
+        <label>
+          Address (optional)
+          <input
+            name="address"
+            value={fields.address}
+            maxlength="250"
+            autocomplete="off"
+            placeholder="Street, city and ZIP"
+            {...invalid('address')}
+          />
+        </label>
+        {problems.includes('address') && (
+          <span class="field-error" id="address-problem">
+            {PROBLEMS.address}
+          </span>
+        )}
+        <label>
+          Phone (optional)
+          <input
+            type="tel"
+            name="phone"
+            value={fields.phone}
+            maxlength="40"
+            autocomplete="off"
+            {...invalid('phone')}
+          />
+        </label>
+        {problems.includes('phone') && (
+          <span class="field-error" id="phone-problem">
+            {PROBLEMS.phone}
+          </span>
+        )}
+        <label>
+          Notes (optional)
+          <textarea
+            name="notes"
+            maxlength="1000"
+            {...invalid('notes')}
+          >{fields.notes}</textarea>
+        </label>
+        {problems.includes('notes') && (
+          <span class="field-error" id="notes-problem">
+            {PROBLEMS.notes}
+          </span>
+        )}
+        <p class="hint">Please don’t write door or alarm codes here.</p>
+        {visit && (visit.address || visit.phone) && (
+          <p class="quick">
+            {visit.address && (
+              <a
+                href={`https://maps.apple.com/?q=${encodeURIComponent(visit.address)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Directions
+              </a>
+            )}
+            {visit.phone && (
+              <a href={`tel:${visit.phone.replace(/[^\d+]/g, '')}`}>Call</a>
+            )}
+          </p>
+        )}
+        <div class="actions">
+          <button type="submit" name="do" value="save">
+            Save
+          </button>
+          <button class="quiet" type="submit" name="do" value="check">
+            See how it fits
+          </button>
+          <a href={`/calendar?month=${(visit?.on ?? fields.date).slice(0, 7)}`}>
+            Back to calendar
+          </a>
+        </div>
+      </form>
+    )}
+    {visit && !failed && (
+      <details>
+        <summary>Cancel or remove</summary>
+        <div class="remove">
+          {(repeating
+            ? [
+                ['one', 'Cancel only this visit'],
+                ['later', 'Remove this and later visits'],
+              ]
+            : [['one', 'Remove this cleaning']]
+          ).map(([scope, name]) => (
+            <form method="post">
+              <input type="hidden" name="do" value="remove" />
+              <input type="hidden" name="id" value={visit.id} />
+              <input type="hidden" name="on" value={visit.on} />
+              <input type="hidden" name="scope" value={scope} />
+              <button class="quiet" type="submit">
+                {name}
+              </button>
+            </form>
+          ))}
+        </div>
+      </details>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .editor {
+    max-width: 38rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  .lead,
+  .hint {
+    color: var(--muted);
+  }
+  .hint {
+    margin: 0;
+    font-size: 0.9rem;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  form {
+    display: grid;
+    gap: 1rem;
+  }
+  fieldset {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.5rem;
+    margin: 0;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  legend {
+    font-weight: 600;
+  }
+  label {
+    display: grid;
+    gap: 0.4rem;
+    font-weight: 600;
+  }
+  fieldset label {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .field-error {
+    margin-top: -0.4rem;
+  }
+  .pair .field-error {
+    margin-top: 0.4rem;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  input,
+  select,
+  textarea {
+    box-sizing: border-box;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0.7rem 0.9rem;
+  }
+  input[type='date'],
+  input[type='time'] {
+    -webkit-appearance: none;
+    appearance: none;
+    color-scheme: light dark;
+  }
+  input[type='radio'] {
+    width: 1.25rem;
+    min-height: 1.25rem;
+    accent-color: #6f14d9;
+  }
+  .actions,
+  .remove,
+  .quick {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+    margin: 0;
+  }
+  .actions a,
+  .quick a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  button {
+    min-height: 48px;
+    padding: 0.75rem 2rem;
+    border: 0;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button[hidden] {
+    display: none;
+  }
+  .quiet {
+    padding-inline: 1.25rem;
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .fit {
+    padding: clamp(1rem, 4vw, 1.75rem);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    background: var(--surface-solid);
+    box-shadow: var(--shadow);
+  }
+  .fit h2 {
+    margin-bottom: 0.75rem;
+    font-size: clamp(1.7rem, 4vw, 2.2rem);
+  }
+  .fit h3 {
+    margin: 1.25rem 0 0.6rem;
+    font-size: 1.3rem;
+  }
+  .warn {
+    margin: 0 0 0.75rem;
+    color: var(--emphasis);
+    font-weight: 600;
+  }
+  .offers {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .offers button {
+    text-align: left;
+  }
+  .fit .actions {
+    margin-top: 1.5rem;
+  }
+  details {
+    margin-top: 2rem;
+    padding-top: 0.5rem;
+    border-top: 1px solid var(--border);
+  }
+  summary {
+    min-height: 44px;
+    align-content: center;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  @media (max-width: 480px) {
+    .pair {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

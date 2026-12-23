@@ -81,6 +81,11 @@ const seen = new Intl.DateTimeFormat('en-US', {
     {person ? (
       <>
         <p class="lead">You’re signed in as {person.email}.</p>
+        {person.role === 'owner' && (
+          <a class="open" href="/calendar">
+            Open the calendar
+          </a>
+        )}
         <h2>Where you’re signed in</h2>
         <ul>
           {devices.map((device) => (
@@ -110,7 +115,9 @@ const seen = new Intl.DateTimeFormat('en-US', {
         </ul>
         <div class="actions">
           <form method="post" action="/account/sign-out">
-            <button type="submit">Sign out</button>
+            <button class="quiet" type="submit">
+              Sign out
+            </button>
           </form>
           {devices.length > 1 && (
             <form method="post" action="/account/devices">
@@ -276,6 +283,16 @@ const seen = new Intl.DateTimeFormat('en-US', {
   }
   #sign-in-status:empty {
     display: none;
+  }
+  .open {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.5rem;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font-weight: 700;
   }
   button {
     min-height: 48px;

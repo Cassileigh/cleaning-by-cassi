@@ -1,0 +1,172 @@
+import places from './zip-places.json';
+
+// Drive times come from ZIP code centers kept in this repository, so no client
+// address is ever sent to a map service. They are estimates, and say so.
+const MILES_PER_DEGREE = 69;
+const ROADS_ARE_LONGER = 1.25;
+const UNKNOWN_DRIVE = 20;
+const LONG_WAIT = 120;
+const LONG_DRIVE = 45;
+const DAY_START = 8 * 60;
+const DAY_END = 18 * 60;
+
+export type Stop = {
+  client: string;
+  address: string;
+  start: number;
+  minutes: number;
+  /** Set on the visit being planned. */
+  planned?: boolean;
+  href?: string;
+};
+export type Leg = {
+  drive: number | null;
+  gap: number;
+  problem: 'overlap' | 'tight' | 'wait' | 'far' | null;
+  message: string;
+};
+export type DayPlan = {
+  stops: Stop[];
+  /** legs[n] joins stops[n] and stops[n + 1]. */
+  legs: Leg[];
+  cleaning: number;
+  driving: number;
+  unknown: boolean;
+};
+export type Slot = {
+  start: number;
+  drive: number;
+  wait: number;
+  near: string;
+  known: boolean;
+};
+
+const table = places as unknown as Record<string, [number, number]>;
+export function zipOf(address: string) {
+  const zips = address.match(/\b\d{5}(?=(?:-\d{4})?\b)/g) ?? [];
+  // A five-digit house number comes first, so the last known one is the ZIP.
+  return zips.filter((zip) => Object.hasOwn(table, zip)).at(-1) ?? null;
+}
+
+export function driveMinutes(from: string, to: string): number | null {
+  const [a, b] = [zipOf(from), zipOf(to)];
+  if (!a || !b) return null;
+  if (a === b) return 10;
+  const [[latA, lonA], [latB, lonB]] = [table[a], table[b]];
+  const squeeze = Math.cos((((latA + latB) / 2) * Math.PI) / 180);
+  const miles =
+    Math.hypot(latA - latB, (lonA - lonB) * squeeze) *
+    MILES_PER_DEGREE *
+    ROADS_ARE_LONGER;
+  const driving =
+    (Math.min(miles, 10) / 30 + Math.max(0, miles - 10) / 50) * 60;
+  return Math.max(10, Math.ceil((driving + 4) / 5) * 5);
+}
+
+export const toMinutes = (time: string) =>
+  Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
+export const toTime = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
+export function span(minutes: number) {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return (
+    [
+      hours && `${hours} hour${hours === 1 ? '' : 's'}`,
+      rest && `${rest} minute${rest === 1 ? '' : 's'}`,
+    ]
+      .filter(Boolean)
+      .join(' ') || 'no time'
+  );
+}
+
+function leg(from: Stop, to: Stop): Leg {
+  const drive = driveMinutes(from.address, to.address);
+  const gap = to.start - (from.start + from.minutes);
+  const pair = `${from.client} and ${to.client}`;
+  if (gap < 0)
+    return { drive, gap, problem: 'overlap', message: `${pair} overlap.` };
+  if (drive !== null && gap < drive)
+    return {
+      drive,
+      gap,
+      problem: 'tight',
+      message: `The drive from ${from.client} to ${to.client} takes about ${span(drive)}, but there’s ${gap ? `only ${span(gap)}` : 'no time'} between them.`,
+    };
+  if (drive !== null && drive >= LONG_DRIVE)
+    return {
+      drive,
+      gap,
+      problem: 'far',
+      message: `${pair} are about ${span(drive)} apart.`,
+    };
+  if (gap - (drive ?? 0) >= LONG_WAIT)
+    return {
+      drive,
+      gap,
+      problem: 'wait',
+      message: `${span(gap - (drive ?? 0))} with nothing to do between ${pair}.`,
+    };
+  return { drive, gap, problem: null, message: '' };
+}
+
+export function planDay(list: Stop[]): DayPlan {
+  const stops = [...list].sort(
+    (a, b) => a.start - b.start || a.minutes - b.minutes,
+  );
+  const legs = stops.slice(1).map((stop, index) => leg(stops[index], stop));
+  return {
+    stops,
+    legs,
+    cleaning: stops.reduce((total, stop) => total + stop.minutes, 0),
+    driving: legs.reduce((total, { drive }) => total + (drive ?? 0), 0),
+    unknown: legs.some(({ drive }) => drive === null),
+  };
+}
+
+/** Only what the planned visit causes, not what was already on that day. */
+export const plannedProblems = ({ stops, legs }: DayPlan) =>
+  legs.filter(
+    ({ problem }, index) =>
+      problem && (stops[index].planned || stops[index + 1].planned),
+  );
+
+/** Start times that fit around a day's other visits, least driving and waiting first. */
+export function openSlots(
+  others: Stop[],
+  visit: { address: string; minutes: number },
+): Slot[] {
+  const day = [...others].sort((a, b) => a.start - b.start);
+  if (!day.length) return [];
+  const slots: Slot[] = [];
+  for (let index = 0; index <= day.length; index += 1) {
+    const before = day[index - 1];
+    const after = day[index];
+    const known = [before, after].map((stop) =>
+      stop ? driveMinutes(stop.address, visit.address) : 0,
+    );
+    const [fromBefore, toAfter] = known.map((drive) => drive ?? UNKNOWN_DRIVE);
+    const free = Math.max(
+      0,
+      ...day.slice(0, index).map((stop) => stop.start + stop.minutes),
+    );
+    const start = before
+      ? Math.ceil((free + fromBefore) / 15) * 15
+      : Math.floor((after.start - toAfter - visit.minutes) / 15) * 15;
+    const end = start + visit.minutes;
+    if (start < DAY_START || end > DAY_END) continue;
+    if (after && end + toAfter > after.start) continue;
+    const wait = after && before ? after.start - end - toAfter : 0;
+    if (wait >= LONG_WAIT || Math.max(fromBefore, toAfter) >= LONG_DRIVE)
+      continue;
+    const near = !before || (after && toAfter < fromBefore) ? after : before;
+    slots.push({
+      start,
+      drive: near === after ? toAfter : fromBefore,
+      wait,
+      near: near.client,
+      known: known.every((drive) => drive !== null),
+    });
+  }
+  return slots.sort((a, b) => a.drive + a.wait / 4 - (b.drive + b.wait / 4));
+}

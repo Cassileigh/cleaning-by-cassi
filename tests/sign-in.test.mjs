@@ -1,113 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { DatabaseSync } from 'node:sqlite';
-import vm from 'node:vm';
-import ts from 'typescript';
+import { database, load, origin } from './account-harness.mjs';
 
-const root = new URL('../', import.meta.url);
-const read = (path) => readFileSync(new URL(path, root), 'utf8');
-const origin = 'https://cleaningbycassi.com';
 const MINUTE = 60_000;
 
-// The real migration in an in-memory SQLite, behind the D1 calls the code uses.
-function database() {
-  const sqlite = new DatabaseSync(':memory:');
-  sqlite.exec(read('migrations/0001_accounts.sql'));
-  const prepare = (sql) => {
-    const statement = (values) => ({
-      bind: (...next) => statement(next),
-      first: async () => sqlite.prepare(sql).get(...values) ?? null,
-      all: async () => ({ results: sqlite.prepare(sql).all(...values) }),
-      run: async () => ({
-        meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) },
-      }),
-    });
-    return statement([]);
-  };
-  const add = sqlite.prepare(
-    'INSERT INTO people (email, name, role, active, created_at) VALUES (?, ?, ?, ?, 0)',
-  );
-  add.run('one@example.com', 'One', 'owner', 1);
-  add.run('two@example.com', 'Two', 'owner', 1);
-  add.run('left@example.com', 'Left', 'customer', 0);
-  return {
-    sqlite,
-    prepare,
-    batch: async (list) => {
-      for (const item of list) await item.run();
-    },
-  };
-}
-
-// Runs the real TypeScript with only time, network and logging replaced.
-function load(overrides = {}) {
-  const state = {
-    now: 1_800_000_000_000,
-    mail: [],
-    logs: [],
-    challenge: {
-      success: true,
-      hostname: 'cleaningbycassi.com',
-      action: 'account',
-    },
-    mailStatus: 200,
-    ...overrides,
-  };
-  class Clock extends Date {
-    static now() {
-      return state.now;
-    }
-  }
-  const context = vm.createContext({
-    Request,
-    Response,
-    Headers,
-    FormData,
-    URL,
-    URLSearchParams,
-    TextEncoder,
-    AbortSignal,
-    crypto,
-    Date: Clock,
-    console: { error: (...args) => state.logs.push(args) },
-    fetch: async (url, init) => {
-      if (String(url).includes('siteverify'))
-        return Response.json(state.challenge);
-      assert.equal(url, 'https://api.resend.com/emails');
-      state.mail.push(JSON.parse(init.body));
-      return Response.json({ id: 'accepted' }, { status: state.mailStatus });
-    },
-  });
-  const cache = new Map();
-  const module = (url) => {
-    if (url.pathname.endsWith('.json'))
-      return {
-        __esModule: true,
-        default: JSON.parse(readFileSync(url, 'utf8')),
-      };
-    if (cache.has(url.href)) return cache.get(url.href);
-    const exports = {};
-    cache.set(url.href, exports);
-    const code = ts.transpileModule(readFileSync(url, 'utf8'), {
-      compilerOptions: {
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-        esModuleInterop: true,
-      },
-    }).outputText;
-    vm.runInContext(`(function (exports, require) {${code}\n})`, context)(
-      exports,
-      (path) =>
-        module(new URL(path.endsWith('.json') ? path : `${path}.ts`, url)),
-    );
-    return exports;
-  };
-  return { state, ...module(new URL('src/account/actions.ts', root)) };
-}
-
 function site(overrides) {
-  const app = load(overrides);
+  const app = load('src/account/actions.ts', overrides);
   const db = database();
   const env = {
     ACCOUNTS: db,
@@ -377,6 +275,26 @@ test('devices can be signed out one at a time or together, never for someone els
   assert.equal(await phone.post('sign-out'), '/account?notice=signed-out');
   assert.equal(phone.jar.size, 0);
   assert.equal(count('sessions'), 1);
+});
+
+test('only an active owner counts as an owner', async () => {
+  const { db, env, currentOwner, signIn } = site();
+  const phone = await signIn();
+  const ask = (token) =>
+    currentOwner(
+      new Request(origin, { headers: { Cookie: `__Host-account=${token}` } }),
+      env,
+    );
+  const token = phone.jar.get('__Host-account');
+  assert.equal((await ask(token)).name, 'One');
+  assert.equal(await ask('a'.repeat(64)), null);
+  assert.equal(await ask('nonsense'), null);
+  db.sqlite.exec("UPDATE people SET role = 'customer'");
+  assert.equal(await ask(token), null);
+  db.sqlite.exec("UPDATE people SET role = 'owner', active = 0");
+  assert.equal(await ask(token), null);
+  env.ACCOUNTS = undefined;
+  assert.equal(await ask(token), null);
 });
 
 test('a sign-in ends after thirty days or as soon as the person is switched off', async () => {
