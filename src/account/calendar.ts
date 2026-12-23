@@ -5,6 +5,15 @@ import {
   validPhone,
   type StringRule,
 } from '../form-schema';
+import {
+  openSlots,
+  planDay,
+  plannedProblems,
+  toMinutes,
+  toTime,
+  type DayPlan,
+  type Stop,
+} from './route';
 import type { Database } from './store';
 
 const DAY_MS = 86_400_000;
@@ -217,11 +226,117 @@ export const PROBLEMS: Record<keyof Fields, string> = {
   until: 'Choose a last day on or after the first visit.',
 };
 
+export type Offer = {
+  date: string;
+  time: string;
+  drive: number;
+  near: string;
+  known: boolean;
+};
+export type Fit = {
+  plan: DayPlan;
+  problems: string[];
+  sameDay: Offer[];
+  otherDays: Offer[];
+};
 export type ChangeResult =
+  | { outcome: 'plan'; fields: Fields; fit: Fit; held: boolean; later: boolean }
   | { outcome: 'done'; notice: string; day: string }
   | { outcome: 'refused'; status: number }
   | { outcome: 'missing' }
-  | { outcome: 'check'; fields: Fields; problems: (keyof Fields)[] };
+  | {
+      outcome: 'check';
+      fields: Fields;
+      problems: (keyof Fields)[];
+      later: boolean;
+    };
+
+export const asStop = (visit: Visit): Stop => ({
+  client: visit.client,
+  address: visit.address,
+  start: toMinutes(visit.start_time),
+  minutes: visit.minutes,
+  href: `/calendar/edit?id=${visit.id}&on=${visit.on}`,
+});
+
+/** How a visit sits in its day, what it clashes with later, and better places for it. */
+export async function fitVisit(
+  db: Database,
+  fields: Fields,
+  isReplaced: (visit: Visit) => boolean = () => false,
+  today = localDay(),
+): Promise<Fit> {
+  const { date } = fields;
+  const last = addDays(date, 90);
+  const since = addDays(date, -7) > today ? addDays(date, -7) : today;
+  const from = since < date ? since : date;
+  const byDay = Map.groupBy(
+    (await listVisits(db, from, last)).filter((visit) => !isReplaced(visit)),
+    ({ on }) => on,
+  );
+  const stops = (day: string) => (byDay.get(day) ?? []).map(asStop);
+  const planned: Stop = {
+    client: fields.client,
+    address: fields.address,
+    start: toMinutes(fields.time),
+    minutes: Number(fields.minutes),
+    planned: true,
+  };
+  const plan = planDay([...stops(date), planned]);
+  const problems = plannedProblems(plan).map(({ message }) => message);
+  const later = visitDays(
+    {
+      starts_on: date,
+      repeats: fields.repeats,
+      repeats_until: fields.until || null,
+    },
+    addDays(date, 1),
+    last,
+  ).filter((day) =>
+    plannedProblems(planDay([...stops(day), planned])).some(
+      ({ problem }) => problem === 'overlap' || problem === 'tight',
+    ),
+  );
+  if (later.length)
+    problems.push(
+      `It also clashes on ${later.slice(0, 3).map(longDay).join('; ')}${later.length > 3 ? ` and ${later.length - 3} more` : ''}.`,
+    );
+
+  const offers = (day: string): Offer[] =>
+    openSlots(stops(day), planned).map(({ start, drive, near, known }) => ({
+      date: day,
+      time: toTime(start),
+      drive,
+      near,
+      known,
+    }));
+  const sameDay = offers(date)
+    .filter(({ time }) => time !== fields.time)
+    .slice(0, 3);
+  // Other days only when the address is known and she is already close by.
+  const otherDays = [...byDay.keys()]
+    .filter(
+      (day) =>
+        day !== date &&
+        day >= today &&
+        day <= addDays(date, 21) &&
+        !byDay.get(day)!.some(({ client }) => client === fields.client),
+    )
+    .flatMap((day) => offers(day).slice(0, 1))
+    .filter(({ known, drive }) => known && drive <= 20)
+    .sort((a, b) => a.drive - b.drive || a.date.localeCompare(b.date))
+    .slice(0, 3);
+  return { plan, problems, sameDay, otherDays };
+}
+
+export async function knownClients(db: Database) {
+  const { results } = await db
+    .prepare(
+      'SELECT client FROM cleanings GROUP BY client COLLATE NOCASE ORDER BY client COLLATE NOCASE LIMIT 500',
+    )
+    .all<{ client: string }>();
+  return results.map(({ client }) => client);
+}
 
 /** Saves or removes one visit, or that visit and every later one. */
 export async function changeCalendar(
@@ -245,7 +360,8 @@ export async function changeCalendar(
   const visit = id ? await findVisit(db, id, value('on')) : null;
   if (id && !visit) return { outcome: 'missing' };
   const repeating = !!visit && visit.repeats !== 'none';
-  const onlyThis = repeating && value('scope') !== 'later';
+  const later = value('scope') === 'later';
+  const onlyThis = repeating && !later;
   // From its first visit, "this and later" is simply the whole cleaning.
   const whole = !!visit && !onlyThis && visit.on === visit.starts_on;
   const skip = () =>
@@ -276,12 +392,39 @@ export async function changeCalendar(
   const fields = Object.fromEntries(
     Object.keys(RULES).map((name) => [name, value(name)]),
   ) as Fields;
+  // A tapped suggestion carries its own day and time.
+  const [, day, time] = /^(\S+) (\S+)$/.exec(value('use')) ?? [];
+  if (day) Object.assign(fields, { date: day, time });
   if (onlyThis) fields.repeats = 'none';
   if (fields.repeats === 'none') fields.until = '';
   const problems = validateFields(fields, RULES) as (keyof Fields)[];
   if (fields.until && fields.until < fields.date && !problems.includes('until'))
     problems.push('until');
-  if (problems.length) return { outcome: 'check', fields, problems };
+  if (problems.length) return { outcome: 'check', fields, problems, later };
+  if (!visit && !fields.address && !fields.phone) {
+    const known = await db
+      .prepare(
+        `SELECT address, phone FROM cleanings WHERE client = ? COLLATE NOCASE
+         ORDER BY updated_at DESC, id DESC LIMIT 1`,
+      )
+      .bind(fields.client)
+      .first<Pick<Cleaning, 'address' | 'phone'>>();
+    if (known) Object.assign(fields, known);
+  }
+  if (value('do') !== 'anyway') {
+    const fit = await fitVisit(
+      db,
+      fields,
+      (other) =>
+        !!visit &&
+        other.id === visit.id &&
+        (onlyThis ? other.on === visit.on : other.on >= visit.on),
+      localDay(now),
+    );
+    const asked = value('do') !== 'save';
+    if (asked || fit.problems.length)
+      return { outcome: 'plan', fields, fit, held: !asked, later };
+  }
 
   const values = [
     fields.client,

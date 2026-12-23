@@ -70,7 +70,12 @@ test.beforeAll(async ({ request }) => {
 test('the calendar is closed to anyone who is not signed in', async ({
   request,
 }) => {
-  for (const path of ['/calendar', '/calendar/edit', '/calendar/edit?id=1']) {
+  for (const path of [
+    '/calendar',
+    '/calendar/day',
+    '/calendar/edit',
+    '/calendar/edit?id=1',
+  ]) {
     const response = await request.get(origin + path, { maxRedirects: 0 });
     expect(response.status()).toBe(303);
     expect(response.headers().location).toBe('/account');
@@ -97,10 +102,11 @@ test('add, move, cancel and remove a repeating cleaning', async ({ page }) => {
   );
   await page
     .getByRole('link', {
-      name: 'Add a cleaning on Tuesday, March 2',
+      name: 'Tuesday, March 2',
       exact: true,
     })
     .click();
+  await page.getByRole('link', { name: 'Add a cleaning' }).click();
   await page.getByLabel('Client', { exact: true }).fill('Test <i>Home</i>');
   await page.getByLabel('Start time').fill('08:30');
   await page.getByLabel('Repeats').selectOption('weekly');
@@ -125,6 +131,34 @@ test('add, move, cancel and remove a repeating cleaning', async ({ page }) => {
   await expect(visits).toHaveCount(4);
 });
 
+test('a badly timed cleaning is held, then a suggestion fixes it', async ({
+  page,
+}) => {
+  await page
+    .context()
+    .addCookies([
+      { name: '__Host-account', value: token, url: 'https://127.0.0.1:4321' },
+    ]);
+  const fill = async (client, address, time) => {
+    await page.goto(`${origin}/calendar/edit?date=2027-03-04`);
+    await page.getByLabel('Client', { exact: true }).fill(client);
+    await page.getByLabel('Address (optional)').fill(address);
+    await page.getByLabel('Start time').fill(time);
+    await page.getByLabel('How long').selectOption('120');
+    await page.locator('#cleaning > .actions').getByText('Save').click();
+  };
+  await fill('First Home', '1 Test St, 54952', '09:00');
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  await fill('Second Home', '2 Test St, 54911', '16:00');
+  await expect(page.locator('.warn')).toContainText('nothing to do between');
+  await expect(page.getByText('Not saved yet.')).toBeVisible();
+  await page.locator('.offers button').first().click();
+  await expect(page.locator('#fit-title')).toContainText('That fits nicely');
+  await expect(page.locator('.warn')).toHaveCount(0);
+  await page.locator('.fit').getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('td .visit[href$="2027-03-04"]')).toHaveCount(2);
+});
+
 for (const colorScheme of ['light', 'dark'])
   for (const width of [320, 1280])
     test(`calendar pages are clear at ${width}px in ${colorScheme}`, async ({
@@ -142,6 +176,22 @@ for (const colorScheme of ['light', 'dark'])
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
       await page.goto(`${origin}/calendar/edit?date=2027-03-02`);
+      expect(await violations(page)).toEqual([]);
+      expect(await fits(page)).toBe(true);
+      await page.goto(`${origin}/calendar/day?on=2027-03-04`);
+      await expect(page.locator('.stop')).toHaveCount(2);
+      expect(await violations(page)).toEqual([]);
+      expect(await fits(page)).toBe(true);
+      // Held on purpose, so the planning panel itself is checked too.
+      await page.goto(`${origin}/calendar/edit?date=2027-03-04`);
+      await page.getByLabel('Client', { exact: true }).fill('Third Home');
+      await page.getByLabel('Address (optional)').fill('3 Test St, 54956');
+      await page.getByLabel('Start time').fill('09:30');
+      await page
+        .locator('#cleaning > .actions')
+        .getByRole('button', { name: 'See how it fits' })
+        .click();
+      await expect(page.locator('.warn').first()).toContainText('overlap');
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
     });

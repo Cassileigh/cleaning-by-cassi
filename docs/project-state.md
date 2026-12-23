@@ -7,7 +7,8 @@ Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 ## December 23 private calendar — release pending
 
 Owner request: a calendar for this site alone. Both owners can add, change, cancel and
-repeat cleanings at `/calendar`. See the
+repeat cleanings at `/calendar`. The day plan shows estimated drives between homes and
+holds badly timed visits with better suggestions. See the
 [contract](quote-security-contract.md#private-calendar). Production migration
 `0002_calendar.sql` adds two empty tables and is applied before merge. Reading Apple
 Calendar, customer accounts and Home Assistant are not built. The owner dropped the

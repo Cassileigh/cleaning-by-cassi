@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { database, load, origin } from './account-harness.mjs';
 
-const app = load('src/account/calendar.ts');
+const app = load('src/account/calendar.ts', {
+  now: Date.parse('2027-01-04T18:00:00Z'),
+});
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const days = (starts_on, repeats, from, to, repeats_until = null) =>
   plain(app.visitDays({ starts_on, repeats, repeats_until }, from, to));
@@ -32,14 +34,19 @@ function calendar() {
     repeats: 'none',
     until: '',
   };
-  const add = (fields) => send({ ...base, ...fields });
+  const add = (fields) => send({ do: 'anyway', ...base, ...fields });
   const list = async (from = '2027-01-01', to = '2027-02-28') =>
     (await app.listVisits(db, from, to)).map(
       ({ on, start_time, client }) => `${on} ${start_time} ${client}`,
     );
   const visit = async (on) => {
     const found = (await app.listVisits(db, on, on))[0];
-    return { ...plain(app.visitFields(found)), id: String(found.id), on };
+    return {
+      do: 'anyway',
+      ...plain(app.visitFields(found)),
+      id: String(found.id),
+      on,
+    };
   };
   return { db, base, send, add, list, visit };
 }
@@ -203,4 +210,84 @@ test('times read naturally and today follows Central time', () => {
   assert.equal(app.clock('09:00', 210), '12:30 PM');
   assert.equal(app.localDay(Date.parse('2027-01-06T05:30:00Z')), '2027-01-05');
   assert.equal(app.localDay(Date.parse('2027-07-06T05:30:00Z')), '2027-07-06');
+});
+
+const HOME = {
+  menasha: '1 Test St, Menasha 54952',
+  appleton: '2 Test St, 54911',
+};
+
+test('a day that works is saved at once; one that does not is held with better times', async () => {
+  const { add, list } = calendar();
+  await add({ client: 'A', address: HOME.menasha, minutes: '120' });
+  const wait = await add({
+    do: 'save',
+    client: 'B',
+    address: HOME.appleton,
+    time: '16:00',
+    minutes: '120',
+  });
+  assert.equal(wait.outcome, 'plan');
+  assert.equal(wait.held, true);
+  assert.match(wait.fit.problems[0], /nothing to do between A and B/);
+  assert.equal((await list()).length, 1);
+  const best = wait.fit.sameDay[0];
+  assert.deepEqual(
+    [best.date, best.near, best.known],
+    ['2027-01-05', 'A', true],
+  );
+  // Tapping the suggestion shows the new plan; saving it then needs no override.
+  const fields = { ...wait.fields, use: `${best.date} ${best.time}` };
+  const tapped = await add({ ...fields, do: '' });
+  assert.equal(tapped.held, false);
+  assert.deepEqual(tapped.fit.problems, []);
+  assert.equal((await add({ ...tapped.fields, do: 'save' })).outcome, 'done');
+  assert.equal((await list()).length, 2);
+});
+
+test('checking never saves, and overlaps can still be saved on purpose', async () => {
+  const { add, list } = calendar();
+  await add({ client: 'A' });
+  for (const action of ['check', 'save', 'use', ''])
+    assert.match(
+      (await add({ do: action, client: 'B', time: '10:00' })).fit.problems[0],
+      /overlap/,
+    );
+  assert.equal((await list()).length, 1);
+  await add({ do: 'anyway', client: 'B', time: '10:00' });
+  assert.equal((await list()).length, 2);
+  for (const use of ['2027-02-30 09:00', '2027-01-05 99:99'])
+    assert.equal((await add({ use })).outcome, 'check');
+});
+
+test('repeats are checked ahead, and a visit never clashes with itself', async () => {
+  const { add, send, visit } = calendar();
+  await add({ client: 'A', date: '2027-01-19' });
+  const held = await add({ do: 'save', client: 'B', repeats: 'weekly' });
+  assert.match(held.fit.problems[0], /also clashes on Tuesday, January 19/);
+  await add({ client: 'C', repeats: 'weekly', date: '2027-01-07' });
+  const mine = await visit('2027-01-14');
+  for (const scope of ['one', 'later'])
+    assert.equal(
+      (await send({ ...mine, do: 'check', scope, time: '09:30' })).fit.problems
+        .length,
+      0,
+    );
+});
+
+test('nearby days are offered and a known client keeps their address', async () => {
+  const { add } = calendar();
+  await add({ client: 'A', address: HOME.menasha, date: '2027-01-07' });
+  await add({ client: 'Far', address: 'x 54301', date: '2027-01-08' });
+  const { fit } = await add({
+    do: 'check',
+    client: 'B',
+    address: HOME.appleton,
+  });
+  assert.deepEqual(
+    fit.otherDays.map(({ date, near }) => [date, near]),
+    [['2027-01-07', 'A']],
+  );
+  const again = await add({ do: 'check', client: 'a', date: '2027-01-20' });
+  assert.equal(again.fields.address, HOME.menasha);
 });

@@ -18,7 +18,8 @@
     "/quote-success",
     "/account",
     "/calendar",
-    "/calendar/edit"
+    "/calendar/edit",
+    "/calendar/day"
   ],
   "browser": {
     "themeKey": null,

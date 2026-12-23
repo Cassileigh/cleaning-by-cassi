@@ -1,0 +1,215 @@
+---
+import type { DayPlan } from '../account/route';
+import { span, toTime } from '../account/route';
+import { clock } from '../account/calendar';
+
+interface Props {
+  plan: DayPlan;
+}
+const { plan } = Astro.props;
+const { stops, legs } = plan;
+const labels = {
+  overlap: 'These two overlap',
+  tight: 'Not enough time to get there',
+  far: 'A long drive',
+  wait: 'waiting around',
+};
+const at = (minutes: number) => clock(toTime(minutes % 1440));
+---
+
+<div class="plan">
+  <p class="total">
+    <strong>
+      {stops.length} {stops.length === 1 ? 'home' : 'homes'}
+    </strong>
+    <span>{span(plan.cleaning)} cleaning</span>
+    {legs.length > 0 && plan.driving > 0 && (
+      <span>
+        about {span(plan.driving)} driving{plan.unknown ? ', plus unknown' : ''}
+      </span>
+    )}
+  </p>
+  <ol>
+    {stops.map((stop, index) => {
+      const next = legs[index];
+      const idle = next ? next.gap - (next.drive ?? 0) : 0;
+      return (
+        <li>
+          <div class:list={['stop', { planned: stop.planned }]}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10"></path>
+              <path d="M10 19.5v-5h4v5"></path>
+            </svg>
+            <div>
+              <strong>
+                {stop.href ? (
+                  <a href={stop.href}>{stop.client}</a>
+                ) : (
+                  stop.client
+                )}
+              </strong>
+              <span>
+                {at(stop.start)} – {at(stop.start + stop.minutes)}
+              </span>
+            </div>
+            {stop.planned && <em>This visit</em>}
+          </div>
+          {next && (
+            <div class:list={['road', next.problem]}>
+              <span class="lane" aria-hidden="true">
+                <svg viewBox="0 0 24 16">
+                  <path d="M2 11V8l3-1 2.5-4h7L18 7l4 1.2V11z"></path>
+                  <circle cx="7" cy="12" r="2.4"></circle>
+                  <circle cx="17" cy="12" r="2.4"></circle>
+                </svg>
+              </span>
+              <p>
+                {next.drive === null
+                  ? 'Add both ZIP codes to see the drive'
+                  : `About ${span(next.drive)} to drive`}
+                {next.problem ? (
+                  <b>
+                    {next.problem === 'wait' ? `${span(idle)} ` : ''}
+                    {labels[next.problem]}
+                  </b>
+                ) : (
+                  idle > 0 &&
+                  next.drive !== null && <small>{span(idle)} to spare</small>
+                )}
+              </p>
+            </div>
+          )}
+        </li>
+      );
+    })}
+  </ol>
+</div>
+
+<style>
+  .total {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1.25rem;
+    margin: 0 0 1rem;
+    color: var(--muted);
+  }
+  .total strong {
+    color: var(--ink);
+  }
+  ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  .stop {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    padding: 0.8rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface-soft);
+  }
+  .stop.planned {
+    border: 2px dashed var(--accent);
+    background: var(--lavender-soft);
+  }
+  .stop > svg {
+    flex: none;
+    width: 2.6rem;
+    height: 2.6rem;
+    padding: 0.55rem;
+    box-sizing: border-box;
+    border-radius: 50%;
+    background: #6f14d9;
+    fill: none;
+    stroke: #fff;
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .stop div {
+    display: grid;
+    flex: 1;
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .stop span {
+    color: var(--muted);
+  }
+  .stop a {
+    display: inline-block;
+    min-height: 24px;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  em {
+    color: var(--accent);
+    font-size: 0.85rem;
+    font-style: normal;
+    font-weight: 700;
+  }
+  .road {
+    display: flex;
+    align-items: center;
+    gap: 1.4rem;
+    min-height: 4.5rem;
+    padding: 0.35rem 0 0.35rem 1.35rem;
+  }
+  .lane {
+    position: relative;
+    flex: none;
+    align-self: stretch;
+    width: 1.9rem;
+    background: repeating-linear-gradient(
+        var(--accent) 0 7px,
+        transparent 7px 14px
+      )
+      center / 3px 100% no-repeat;
+  }
+  .lane svg {
+    position: absolute;
+    top: calc(50% - 0.65rem);
+    left: 0;
+    width: 1.9rem;
+    fill: var(--pink);
+    stroke: var(--surface-solid);
+    stroke-width: 1.2;
+  }
+  .road p {
+    display: grid;
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  b {
+    color: var(--emphasis);
+  }
+  .overlap .lane,
+  .tight .lane {
+    background: linear-gradient(var(--emphasis), var(--emphasis)) center / 3px
+      100% no-repeat;
+  }
+  /* The car drives each stretch once, in order, then stays parked halfway. */
+  @media (prefers-reduced-motion: no-preference) {
+    .lane svg {
+      animation: drive 900ms ease-in-out backwards;
+    }
+    li:nth-child(2) .lane svg {
+      animation-delay: 500ms;
+    }
+    li:nth-child(3) .lane svg {
+      animation-delay: 1000ms;
+    }
+    li:nth-child(n + 4) .lane svg {
+      animation-delay: 1500ms;
+    }
+  }
+  @keyframes drive {
+    from {
+      transform: translateY(-1.6rem);
+      opacity: 0;
+    }
+  }
+</style>

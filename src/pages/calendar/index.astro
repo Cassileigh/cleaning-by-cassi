@@ -4,6 +4,7 @@ import PageLayout from '../../layouts/PageLayout.astro';
 import { currentOwner, type AccountBindings } from '../../account/actions';
 import {
   addDays,
+  asStop,
   clock,
   listVisits,
   localDay,
@@ -14,6 +15,7 @@ import {
   weekday,
   type Visit,
 } from '../../account/calendar';
+import { planDay } from '../../account/route';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -54,6 +56,17 @@ const notice = failed
     ? notices[key]
     : '';
 const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const uneasy = new Set(
+  [...byDay]
+    .filter(([, list]) =>
+      planDay(list.map(asStop)).legs.some(({ problem }) => problem),
+    )
+    .map(([day]) => day),
+);
+const described = (day: string) => {
+  const count = byDay.get(day)?.length ?? 0;
+  return `${count ? `, ${count} cleaning${count === 1 ? '' : 's'}` : ''}${uneasy.has(day) ? ', needs a look' : ''}`;
+};
 const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
 ---
 
@@ -107,12 +120,17 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
             >
               <a
                 class="day"
-                href={`/calendar/edit?date=${day}`}
-                aria-label={`Add a cleaning on ${longDay(day)}`}
+                href={`/calendar/day?on=${day}`}
+                aria-label={`${longDay(day)}${described(day)}`}
                 aria-current={day === today ? 'date' : undefined}
               >
                 {Number(day.slice(8))}
               </a>
+              {uneasy.has(day) && (
+                <a class="look" href={`/calendar/day?on=${day}`}>
+                  Needs a look
+                </a>
+              )}
               {(byDay.get(day) ?? []).map((visit) => (
                 <a class="visit" href={visitLink(visit)}>
                   <span>{clock(visit.start_time)}</span> {visit.client}
@@ -127,7 +145,12 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
   <section class="agenda" aria-label="This month’s cleanings">
     {agenda.map(([day, list]) => (
       <>
-        <h2>{day === today ? 'Today' : longDay(day)}</h2>
+        <h2>
+          <a href={`/calendar/day?on=${day}`}>
+            {day === today ? 'Today' : longDay(day)}
+          </a>
+          {uneasy.has(day) && <span class="look">Needs a look</span>}
+        </h2>
         <ul>
           {list.map((visit) => (
             <li>
@@ -242,6 +265,17 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
     display: block;
     font-weight: 400;
   }
+  .look {
+    display: block;
+    min-height: 24px;
+    color: var(--emphasis);
+    font-family: Poppins, sans-serif;
+    font-size: 0.78rem;
+    font-weight: 700;
+  }
+  .agenda h2 a {
+    color: var(--ink);
+  }
   a:focus-visible {
     outline: 3px solid var(--site-focus);
     outline-offset: 2px;
@@ -273,7 +307,8 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
       border-radius: 50%;
       background: var(--pink);
     }
-    .visit {
+    .visit,
+    td .look {
       display: none;
     }
     .agenda {

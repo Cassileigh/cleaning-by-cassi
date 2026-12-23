@@ -78,7 +78,7 @@ with network and mail mocked. `tests/sign-in.spec.cjs` covers the page.
 
 ## Private calendar
 
-`/calendar` and `/calendar/edit` answer only a signed-in person whose role is `owner`;
+`/calendar`, `/calendar/day` and `/calendar/edit` answer only a signed-in person whose role is `owner`;
 everyone else is sent to `/account`, for reading and for changes. Rules live in
 `src/account/calendar.ts`. Form POSTs need an exact `Origin`, the bounded shared parser
 and named field limits. Pages are `no-store`, noindex and left out of the sitemap. Logs
@@ -86,7 +86,14 @@ never hold client details. Dates are Central wall-clock text, so clock changes d
 move a visit. Changing "this and later" ends the old run and starts a new one, which
 keeps past visits as they were. The form asks people not to write door or alarm codes.
 
-`tests/calendar.test.mjs` covers the rules. `tests/calendar.spec.cjs` signs in to the
+Saving first checks the day. An overlap, a gap shorter than the drive, two idle hours
+or a 45-minute drive holds the save, offers better times and nearby days, and still
+allows "Save it anyway". Repeats are checked 90 days ahead. Drive times are estimates
+between ZIP code centers in `src/account/zip-places.json`, taken from the public-domain
+2025 U.S. Census ZCTA Gazetteer within 75 miles of Menasha. Client addresses are never
+sent to a map service; Directions opens Apple Maps only when someone taps it.
+
+`tests/calendar.test.mjs` and `tests/route.test.mjs` cover the rules. `tests/calendar.spec.cjs` signs in to the
 local preview's own throwaway database, never a real one.
 
 ## Regression checks

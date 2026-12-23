@@ -1,12 +1,15 @@
 ---
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
+import DayPlan from '../../components/DayPlan.astro';
 import { currentOwner, type AccountBindings } from '../../account/actions';
 import {
   changeCalendar,
+  clock,
   DURATIONS,
   emptyFields,
   findVisit,
+  knownClients,
   length,
   localDay,
   longDay,
@@ -15,6 +18,8 @@ import {
   validDay,
   visitFields,
   type Fields,
+  type Fit,
+  type Offer,
   type Visit,
 } from '../../account/calendar';
 
@@ -29,6 +34,10 @@ const asked = params.get('date') ?? '';
 let visit: Visit | null = null;
 let fields: Fields = emptyFields(validDay(asked) ? asked : localDay());
 let problems: (keyof Fields)[] = [];
+let fit: Fit | null = null;
+let held = false;
+let later = false;
+let clients: string[] = [];
 let failed = false;
 try {
   const db = bindings.ACCOUNTS!;
@@ -51,15 +60,21 @@ try {
         `/calendar?month=${result.day.slice(0, 7)}&notice=${result.notice}`,
         303,
       );
-    ({ fields, problems } = result);
-    Astro.response.status = 400;
+    ({ fields, later } = result);
+    if (result.outcome === 'check') {
+      problems = result.problems;
+      Astro.response.status = 400;
+    } else ({ fit, held } = result);
   }
+  clients = await knownClients(db);
 } catch {
   console.error('Calendar change failed.');
   failed = true;
   Astro.response.status = 503;
 }
 const repeating = !!visit && visit.repeats !== 'none';
+const offered = ({ date, time, drive, near, known }: Offer) =>
+  `${date === fields.date ? '' : `${longDay(date)}, `}${clock(time)}${known ? ` · about ${drive} min from ${near}` : ` · next to ${near}`}`;
 const invalid = (name: keyof Fields) =>
   problems.includes(name)
     ? ({
@@ -85,7 +100,64 @@ const invalid = (name: keyof Fields) =>
       </p>
     )}
     {!failed && (
-      <form method="post">
+      <form method="post" id="cleaning">
+        {/* Pressing Enter uses the first button, so make that one harmless. */}
+        <button type="submit" name="do" value="check" hidden>
+          See how it fits
+        </button>
+        {fit && (
+          <section class="fit" aria-labelledby="fit-title">
+            <h2 id="fit-title">
+              {fit.problems.length
+                ? 'Let’s look at this one'
+                : fit.plan.stops.length > 1
+                  ? 'That fits nicely ✨'
+                  : 'The day is wide open'}
+            </h2>
+            {fit.problems.map((problem) => (
+              <p class="warn" role="alert">
+                {problem}
+              </p>
+            ))}
+            <p class="lead">
+              {longDay(fields.date)}, {clock(fields.time)}
+            </p>
+            <DayPlan plan={fit.plan} />
+            {[
+              { title: 'Better times that day', list: fit.sameDay },
+              { title: 'Days you’re already nearby', list: fit.otherDays },
+            ].map(
+              ({ title, list }) =>
+                list.length > 0 && (
+                  <>
+                    <h3>{title}</h3>
+                    <div class="offers">
+                      {list.map((offer) => (
+                        <button
+                          class="quiet"
+                          type="submit"
+                          name="use"
+                          value={`${offer.date} ${offer.time}`}
+                        >
+                          {offered(offer)}
+                        </button>
+                      ))}
+                    </div>
+                  </>
+                ),
+            )}
+            <div class="actions">
+              <button
+                type="submit"
+                name="do"
+                value={fit.problems.length ? 'anyway' : 'save'}
+              >
+                {fit.problems.length ? 'Save it anyway' : 'Save'}
+              </button>
+              {held && <span class="hint">Not saved yet.</span>}
+            </div>
+          </section>
+        )}
         {visit && (
           <>
             <input type="hidden" name="id" value={visit.id} />
@@ -96,15 +168,20 @@ const invalid = (name: keyof Fields) =>
           <fieldset>
             <legend>Change</legend>
             <label>
-              <input type="radio" name="scope" value="one" checked /> Only this
-              visit
+              <input type="radio" name="scope" value="one" checked={!later} />{' '}
+              Only this visit
             </label>
             <label>
-              <input type="radio" name="scope" value="later" /> This and later
-              visits
+              <input type="radio" name="scope" value="later" checked={later} />{' '}
+              This and later visits
             </label>
           </fieldset>
         )}
+        <datalist id="clients">
+          {clients.map((client) => (
+            <option value={client} />
+          ))}
+        </datalist>
         <label>
           Client
           <input
@@ -112,6 +189,7 @@ const invalid = (name: keyof Fields) =>
             value={fields.client}
             maxlength="100"
             autocomplete="off"
+            list="clients"
             required
             {...invalid('client')}
           />
@@ -223,6 +301,7 @@ const invalid = (name: keyof Fields) =>
             value={fields.address}
             maxlength="250"
             autocomplete="off"
+            placeholder="Street, city and ZIP"
             {...invalid('address')}
           />
         </label>
@@ -278,7 +357,12 @@ const invalid = (name: keyof Fields) =>
           </p>
         )}
         <div class="actions">
-          <button type="submit">Save</button>
+          <button type="submit" name="do" value="save">
+            Save
+          </button>
+          <button class="quiet" type="submit" name="do" value="check">
+            See how it fits
+          </button>
           <a href={`/calendar?month=${(visit?.on ?? fields.date).slice(0, 7)}`}>
             Back to calendar
           </a>
@@ -418,12 +502,45 @@ const invalid = (name: keyof Fields) =>
     font-weight: 700;
     cursor: pointer;
   }
+  button[hidden] {
+    display: none;
+  }
   .quiet {
     padding-inline: 1.25rem;
     border: 1px solid var(--accent);
     background: transparent;
     color: var(--accent);
     font-weight: 600;
+  }
+  .fit {
+    padding: clamp(1rem, 4vw, 1.75rem);
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    background: var(--surface-solid);
+    box-shadow: var(--shadow);
+  }
+  .fit h2 {
+    margin-bottom: 0.75rem;
+    font-size: clamp(1.7rem, 4vw, 2.2rem);
+  }
+  .fit h3 {
+    margin: 1.25rem 0 0.6rem;
+    font-size: 1.3rem;
+  }
+  .warn {
+    margin: 0 0 0.75rem;
+    color: var(--emphasis);
+    font-weight: 600;
+  }
+  .offers {
+    display: grid;
+    gap: 0.6rem;
+  }
+  .offers button {
+    text-align: left;
+  }
+  .fit .actions {
+    margin-top: 1.5rem;
   }
   details {
     margin-top: 2rem;
