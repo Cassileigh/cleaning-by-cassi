@@ -13,7 +13,7 @@ Use a scoped pull request, an up-to-date branch and all five required checks:
 - Responsive viewport matrix: shared candidate integrity plus viewport tests.
 - Light, dark, and accessibility checks: both themes, axe and interaction tests.
 - Safari / WebKit compatibility: native Safari plus WebKit keyboard/interactions.
-- Performance, accessibility, best practices, and SEO: all eight routes and the
+- Performance, accessibility, best practices, and SEO: every configured route and the
   thresholds in [lighthouse.config.cjs](lighthouse.config.cjs).
 
 Auto-merge may queue reviewed changes; it must not bypass protections. Missing,

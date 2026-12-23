@@ -22,9 +22,19 @@
 ### A cleaner home. A little more breathing room.
 
 [cleaningbycassi.com](https://cleaningbycassi.com) · [Current state](docs/project-state.md) ·
-[Quality](QUALITY.md) · [Security reporting](SECURITY.md)
+[Quality](QUALITY.md) · [Live status](https://cleaningbycassi.com/status)
 
 Residential cleaning in the Fox Cities, with service information and protected personalized quote requests.
+
+## Something wrong?
+
+- **A cleaning question or a quote:** visit [cleaningbycassi.com](https://cleaningbycassi.com/quote).
+- **A problem with the site:**
+  [open an issue](https://github.com/Cassileigh/cleaning-by-cassi/issues/new/choose), or email
+  [cassandramorris@cleaningbycassi.com](mailto:cassandramorris@cleaningbycassi.com).
+- **A security problem:** keep it private and use
+  [GitHub's private report form](https://github.com/Cassileigh/cleaning-by-cassi/security/advisories/new).
+  [SECURITY.md](SECURITY.md) has the details.
 
 ## Maintainer map
 

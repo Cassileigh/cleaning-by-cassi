@@ -132,6 +132,9 @@ and actual independent notification receipt. Never intentionally break heartbeat
 Live rollback needs agreed maintenance window and version compatibility. Record
 sanitized outcomes. Source cannot certify WAF, MFA, credential scope or account state.
 
+`/.well-known/security.txt` expires December 22, 2027. Renew its date before then
+after confirming both contact routes still work.
+
 ## Email health
 
 - Cloudflare invokes `src/worker.ts` at 10:00 and 11:00 UTC. The scheduled handler

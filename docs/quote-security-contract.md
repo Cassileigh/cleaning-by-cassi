@@ -135,7 +135,8 @@ form-level error and fresh Turnstile requirement; no user-controlled HTML is ren
 `@astrojs/cloudflare` 15 and the `cf` CLI. Site identity, custom domains and the
 form rate limiter (binding name, namespace, limit and period) come from the
 `worker` section of `engineering.config.json`; Turnstile hostnames are the
-configured domains. The compatibility date and flags, the `src/worker.ts`
+configured domains. An optional `worker.database` (binding, name, id) binds a D1 database
+that another Worker fills; Cleaning sets none; AlienX uses it for uptime history. The compatibility date and flags, the `src/worker.ts`
 entrypoint, observability and the 10:00/11:00 UTC heartbeat crons are shared. The
 adapter adds `IMAGES`; sessions stay disabled, so no SESSION KV namespace is
 provisioned. The build writes `.cloudflare/output/v1`, and `npm run deploy`
@@ -206,8 +207,9 @@ no header link and no browser script. A CSS squeegee,
 broom and soap bubbles play once within five seconds, then rest; dust stays on the
 floor, with no cleaning, when something needs attention. It renders the same readiness on
 each request as four generic answers, is no-store, and never names a
-provider or a missing setting. Shared `public/live-signal.js` is present for engine
-parity with AlienX and is not loaded by any page here.
+provider or a missing setting. Shared `public/live-signal.js`,
+`public/uptime-history.js` and `src/uptime.ts` are present for engine parity with AlienX
+and are not used by any page or route here.
 
 `src/form-engine.ts` owns bounded stream reads with reader cleanup, the bounded
 isolate limiter, Turnstile verification, HTML escaping, email syntax and content
