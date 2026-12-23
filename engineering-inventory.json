@@ -795,6 +795,14 @@
     "public/.well-known/security.txt": {
       "kind": "site-asset",
       "reason": "Site artwork, fonts/licenses or static descriptive asset; executable/config extensions are rejected."
+    },
+    "public/account.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "tests/account.test.mjs": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     }
   }
 }
