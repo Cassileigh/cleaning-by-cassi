@@ -1,8 +1,33 @@
 # Cleaning by Cassi — current state
 
-Updated December 18, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated December 23, 2026; September 30 consolidation retained. This is the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
+
+## December 23 quiet site status page — verified
+
+Owner request: a very subtle status page in this site's own style. `/status` renders
+four plain lines from the existing readiness check and one short CSS cleaning scene
+that plays once. It is linked from the footer and Quick links, not the header. The
+shared `public/live-signal.js` engine is byte-identical to the paired
+[AlienX #222](https://github.com/AlienX420710/alienx-smarthome/pull/222) and is not
+loaded by any page here. Adoption: adapted.
+
+[PR #162](https://github.com/Cassileigh/cleaning-by-cassi/pull/162) head
+`5c0f52495decfbd1029ee8431dcd59b35e19c179` passed all five exact-head checks and
+merged as `1daf23cce3b37c7885a089a74759d0746dbd8242`. All 331 local Chromium tests
+passed on the same bytes. The non-required Isolated WebKit load diagnostics job was
+cancelled with no macOS runner and no steps, so it did not run. On main the first
+Workers Build timed out waiting for Safari ("deployment blocked") and Smoke timed out
+waiting for the revision. Safari then passed, `cleaning-ci-approved-main` named the
+merged SHA, one retry of that exact build deployed it, and the
+[Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51254420859)
+re-run and
+[post-Smoke Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/51257200676)
+passed. Both hostnames returned that revision. Live Chromium at 1280px light and
+390px dark showed all four lines ready, no sideways overflow and no animation still
+running after 5.6 seconds. The edge-injected inline script block recorded below
+remains, on this page as on the others.
 
 ## December 22 Cloudflare Web Analytics CSP allowance — verified
 
