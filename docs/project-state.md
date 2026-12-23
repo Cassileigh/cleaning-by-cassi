@@ -4,6 +4,25 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 23 account sign-in — release pending
+
+Owner request: a login built into this site, starting with the two owners, then a
+calendar, customer accounts and Home Assistant. `/account` signs in with an emailed
+code and lists signed-in devices. It is linked from the footer and Quick links. See the
+[sign-in chain](quote-security-contract.md#account-sign-in-chain). The production
+database exists, migration `0001_accounts.sql` is applied and the two owners are in it.
+Passkeys, calendar, customer accounts and supply lists are not built. Adoption: site-only.
+The comment on `worker.database` in the shared `cloudflare.config.ts` still says such a
+database is only read; correct it with the next paired change.
+
+## December 23 shared connection setting — merged, not separately released
+
+[PR #169](https://github.com/Cassileigh/cleaning-by-cassi/pull/169) carried shared
+settings used only by AlienX and merged as `56799e6bd2a9de6767410e6b734e1eb61995f97e`
+after five exact-head checks and 331 local Chromium tests. No page changed. On main,
+Safari repeatedly had no macOS runner (no steps ran), so that revision was not approved
+or deployed when this was written.
+
 ## December 23 problem and security reporting — verified
 
 Owner request: clearer ways to report a problem. The repository has a problem form, an

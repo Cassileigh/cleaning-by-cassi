@@ -285,3 +285,11 @@ Responsive and Safari workflows retain `chromium-page-captures` and
 Review representative homepage, form, policy and error captures in both themes
 after a canvas change. The shared suite scrolls to load images before capture;
 passing automation does not certify the original iOS Full Page screenshot path.
+
+## Account database
+
+D1 database `cleaning-by-cassi` in the Cleaning account, bound as `ACCOUNTS` through
+`worker.database` in `engineering.config.json`. Schema changes are numbered files in
+`migrations/`. Apply a new one to production before merging code that needs it, and
+take a D1 Time Travel bookmark first. Never put a person's row in a migration, and
+never read or change rows without the owner's request.

@@ -4,6 +4,7 @@
 interface __BaseEnv_Env {
 	QUOTE_RATE_LIMITER: RateLimit;
 	ASSETS: Fetcher;
+	ACCOUNTS: D1Database;
 	TURNSTILE_HOSTNAMES: "cleaningbycassi.com,www.cleaningbycassi.com";
 }
 declare namespace Cloudflare {
