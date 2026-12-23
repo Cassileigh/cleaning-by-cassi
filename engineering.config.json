@@ -11,9 +11,10 @@
     "/review",
     "/privacy",
     "/terms",
-    "/status"
+    "/status",
+    "/account"
   ],
-  "noindexRoutes": ["/quote-success"],
+  "noindexRoutes": ["/quote-success", "/account"],
   "browser": {
     "themeKey": null,
     "themeAttribute": null,
@@ -38,6 +39,7 @@
       "accessibility": [
         "tests/accessibility.spec.cjs",
         "tests/theme-assets.spec.cjs",
+        "tests/sign-in.spec.cjs",
         "tests/quote-interactions.spec.cjs",
         "tests/navigation.spec.cjs",
         "tests/keyboard.spec.cjs",
@@ -107,6 +109,7 @@
   },
   "assets": [
     "/turnstile-engine.js",
+    "/sign-in.js",
     "/navigation.js",
     "/header-logo-optimized.webp",
     "/robots.txt",
@@ -126,7 +129,8 @@
       "/services": "Cleaning",
       "/pricing": "Pricing",
       "/review": "feedback",
-      "/privacy": "information"
+      "/privacy": "information",
+      "/account": "Sign in"
     },
     "statusChecks": ["worker", "quote", "protection", "delivery"],
     "rejectionCode": "turnstile-failed"
@@ -290,6 +294,11 @@
       "namespace": "2107100912",
       "limit": 8,
       "period": 60
+    },
+    "database": {
+      "binding": "ACCOUNTS",
+      "name": "cleaning-by-cassi",
+      "id": "52d94a06-44fb-478a-9e1a-c98e863afa1c"
     }
   }
 }

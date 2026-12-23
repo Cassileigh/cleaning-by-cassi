@@ -1,0 +1,326 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import { CONTACT_EMAIL } from '../../consts';
+import {
+  CODE_COOKIE,
+  readCookie,
+  SESSION_COOKIE,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  CODE_MINUTES,
+  findSession,
+  isToken,
+  listDevices,
+  type Device,
+  type Person,
+} from '../../account/store';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const bindings: AccountBindings = env;
+const siteKey = bindings.TURNSTILE_SITE_KEY || '0x4AAAAAAEmmOovf3yTuy_Ua';
+const notices: Record<string, string> = {
+  invalid: 'Something in that form didn’t come through. Please try again.',
+  email: 'Please enter a full email address.',
+  check: 'The security check expired. Please complete it again.',
+  code: 'That code didn’t work. Check the newest email, or ask for a new code.',
+  expired: 'That took a little too long. Please sign in again.',
+  busy: 'Too many tries. Please wait a minute, then try again.',
+  unavailable: 'Sign-in isn’t available right now. Please try again later.',
+  'signed-out': 'You’re signed out.',
+  'device-out': 'Signed out there.',
+};
+const key = Astro.url.searchParams.get('notice') ?? '';
+
+const session = readCookie(Astro.request, SESSION_COOKIE);
+let person: Person | null = null;
+let devices: Device[] = [];
+let failed = false;
+try {
+  if (bindings.ACCOUNTS && session) {
+    person = await findSession(bindings.ACCOUNTS, session);
+    if (person)
+      devices = await listDevices(bindings.ACCOUNTS, person.id, session);
+  }
+} catch {
+  console.error('Account page could not be read.');
+  person = null;
+  failed = true;
+}
+const waiting =
+  !person && !failed && isToken(readCookie(Astro.request, CODE_COOKIE));
+const notice = failed
+  ? notices.unavailable
+  : Object.hasOwn(notices, key)
+    ? notices[key]
+    : '';
+const seen = new Intl.DateTimeFormat('en-US', {
+  dateStyle: 'medium',
+  timeStyle: 'short',
+  timeZone: 'America/Chicago',
+});
+---
+
+<PageLayout
+  title="Your Account | Cleaning by Cassi"
+  description="Sign in to your Cleaning by Cassi account."
+  noindex
+>
+  <div class="account">
+    <h1>
+      {person ? `Hi, ${person.name}` : waiting ? 'Check your email' : 'Sign in'}
+    </h1>
+    {notice && (
+      <p class="notice" role="status">
+        {notice}
+      </p>
+    )}
+    {person ? (
+      <>
+        <p class="lead">You’re signed in as {person.email}.</p>
+        <h2>Where you’re signed in</h2>
+        <ul>
+          {devices.map((device) => (
+            <li>
+              <div>
+                <strong>{device.device}</strong>
+                <small>
+                  {device.current
+                    ? 'This device'
+                    : `Last used ${seen.format(device.last_seen_at)}`}
+                </small>
+              </div>
+              {!device.current && (
+                <form method="post" action="/account/devices">
+                  <input type="hidden" name="device" value={device.public_id} />
+                  <button
+                    class="quiet"
+                    type="submit"
+                    aria-label={`Sign out ${device.device}`}
+                  >
+                    Sign out
+                  </button>
+                </form>
+              )}
+            </li>
+          ))}
+        </ul>
+        <div class="actions">
+          <form method="post" action="/account/sign-out">
+            <button type="submit">Sign out</button>
+          </form>
+          {devices.length > 1 && (
+            <form method="post" action="/account/devices">
+              <input type="hidden" name="device" value="all" />
+              <button class="quiet" type="submit">
+                Sign out everywhere else
+              </button>
+            </form>
+          )}
+        </div>
+      </>
+    ) : waiting ? (
+      <>
+        <p class="lead">
+          If that address has an account, an eight-digit code is on its way. It
+          works for {CODE_MINUTES} minutes.
+        </p>
+        <form class="stack" method="post" action="/account/code">
+          <label>
+            Sign-in code
+            <input
+              class="code"
+              type="text"
+              name="code"
+              inputmode="numeric"
+              autocomplete="one-time-code"
+              pattern="[0-9 \-]{8,12}"
+              title="The eight digits from the email"
+              maxlength="12"
+              required
+            />
+          </label>
+          <button type="submit">Sign in</button>
+        </form>
+        <form method="post" action="/account/restart">
+          <button class="quiet" type="submit">
+            Use another email or get a new code
+          </button>
+        </form>
+      </>
+    ) : (
+      <>
+        <p class="lead">
+          Enter your email and we’ll send you a code. There’s no password to
+          remember.
+        </p>
+        <form class="stack" method="post" action="/account/start">
+          <div class="website-field" aria-hidden="true">
+            <!-- Spam trap, not a contact field. Must remain empty. -->
+            <label>
+              Leave this field empty
+              <input
+                type="text"
+                name="faxNumber"
+                tabindex="-1"
+                autocomplete="off"
+              />
+            </label>
+          </div>
+          <label>
+            Email
+            <input
+              type="email"
+              name="email"
+              maxlength="254"
+              autocomplete="email"
+              required
+            />
+          </label>
+          <div class="check">
+            <div id="sign-in-turnstile" data-sitekey={siteKey}></div>
+          </div>
+          <p id="sign-in-status" role="status"></p>
+          <button id="sign-in-send" type="submit">
+            Email me a code
+          </button>
+          <noscript>
+            <p>JavaScript is needed for the security check.</p>
+          </noscript>
+        </form>
+        <p class="note">
+          Accounts are just for the Cleaning by Cassi team for now. Need a
+          cleaning? <a href="/quote">Get a free quote</a> or{' '}
+          <a href={`mailto:${CONTACT_EMAIL}`}>email Cassi</a>.
+        </p>
+      </>
+    )}
+  </div>
+  {!person && !waiting && (
+    <Fragment>
+      <script is:inline src="/turnstile-engine.js"></script>
+      <script is:inline src="/sign-in.js"></script>
+      <script
+        is:inline
+        async
+        defer
+        src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=cleaningByCassiTurnstileLoad"
+      ></script>
+    </Fragment>
+  )}
+</PageLayout>
+
+<style>
+  .account {
+    max-width: 34rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.4rem, 6vw, 3.8rem);
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    margin-top: 2.25rem;
+    font-size: clamp(1.6rem, 3vw, 2rem);
+  }
+  .lead,
+  .note,
+  small {
+    color: var(--muted);
+  }
+  .lead {
+    overflow-wrap: anywhere;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .website-field {
+    position: absolute;
+    left: -10000px;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .stack {
+    display: grid;
+    gap: 1.1rem;
+    margin: 1.5rem 0 1rem;
+  }
+  label {
+    display: grid;
+    gap: 0.45rem;
+    font-weight: 600;
+  }
+  input {
+    box-sizing: border-box;
+    min-height: 48px;
+    padding: 0.85rem 0.95rem;
+  }
+  .code {
+    font-size: 1.5rem;
+    letter-spacing: 0.2em;
+  }
+  .check {
+    min-height: 65px;
+  }
+  #sign-in-status {
+    margin: 0;
+    font-weight: 600;
+  }
+  #sign-in-status:empty {
+    display: none;
+  }
+  button {
+    min-height: 48px;
+    padding: 0.75rem 1.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: wait;
+    opacity: 0.7;
+  }
+  .quiet {
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  li div {
+    display: grid;
+  }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 1.5rem;
+  }
+  .note {
+    margin-top: 2rem;
+    font-size: 0.95rem;
+  }
+</style>

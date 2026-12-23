@@ -50,6 +50,32 @@ Middleware enforces eight attempts per ten minutes in a bounded isolate-local ma
 
 `/api/status` reports local readiness, not an end-to-end provider probe. Generic protection/delivery values reflect required bindings, not a test email or live challenge verification. It returns 503 for missing bindings, supports bodyless HEAD, rejects other methods, disallows caching, and omits vendor names, runtime metadata and echoed request identifiers. It still intentionally publishes generic readiness; this is not a private diagnostics endpoint.
 
+## Account sign-in chain
+
+`/account` and `/account/<action>` are this site's own sign-in. Accounts, sessions
+and data are never shared with AlienX or the ordering app. Code lives in
+`src/account/`; nothing on the public pages or `/api/quote` imports it, so a fault
+there cannot stop a quote.
+
+1. No public sign-up. A row in `people` with `active = 1` is the only way in.
+2. Every form POST needs an exact `Origin` match, the bounded shared form parser and
+   an empty `faxNumber`. Asking for a code also needs Turnstile action `account`.
+   Asking for and entering codes both use `QUOTE_RATE_LIMITER` under `account:<ip>`.
+   Any missing binding fails closed.
+3. An address is answered the same way whether or not it has an account. The email is
+   sent after the response, so timing does not reveal it either.
+4. Codes are eight random digits, work ten minutes, five tries, once, and only in the
+   browser that asked. One person is sent at most ten an hour.
+5. Sessions are 32 random bytes in a `__Host-`, Secure, HttpOnly, SameSite=Lax cookie
+   for 30 days. The database holds only SHA-256 digests of codes and tokens.
+6. Switching a person off ends their access on the next request. Each person sees and
+   can end only their own devices.
+7. Pages and answers are `no-store` and noindex. Logs never hold an address, code,
+   token or provider body.
+
+`node --test tests/sign-in.test.mjs` runs the real handler against the real migration
+with network and mail mocked. `tests/sign-in.spec.cjs` covers the page.
+
 ## Regression checks
 
 Run `node --test tests/api-contract.test.mjs`. The tests execute the actual TypeScript handlers with Worker bindings and all external requests mocked; they send no email. CI runs these tests before the build, type check, Worker dry run and dependency audit. Production smoke checks use a deliberately invalid Turnstile token and do not test successful email delivery.

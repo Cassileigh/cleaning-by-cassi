@@ -803,6 +803,43 @@
     "tests/account.test.mjs": {
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "src/pages/account/index.astro": {
+      "kind": "site-template",
+      "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
+    },
+    "src/pages/account/[action].ts": {
+      "kind": "adapter",
+      "reason": "Binds account form posts to the Worker environment; all decisions live in the account handler.",
+      "engines": ["handleAccountAction"]
+    },
+    "src/account/actions.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only sign-in decisions, cookies and email copy; form parsing, challenge and mail mechanics use shared engines.",
+      "engines": [
+        "parseFormRequest",
+        "verifyChallenge",
+        "acceptMail",
+        "sendMail"
+      ]
+    },
+    "src/account/store.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only account records in this site's own database; digests use the shared engine. Never shared with AlienX.",
+      "engines": ["contentDigest"]
+    },
+    "public/sign-in.js": {
+      "kind": "adapter",
+      "reason": "Sign-in challenge action, copy and button state for the shared Turnstile client engine.",
+      "engines": ["createSiteTurnstile"]
+    },
+    "tests/sign-in.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "tests/sign-in.spec.cjs": {
+      "kind": "site-test",
+      "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
     }
   }
 }

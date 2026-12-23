@@ -43,7 +43,7 @@ for (const colorScheme of ['light', 'dark']) {
       const close = page.getByRole('button', { name: 'Close command palette' });
       await expect(dialog).toBeVisible();
       await expect(input).toBeFocused();
-      await expect(options).toHaveCount(11);
+      await expect(options).toHaveCount(12);
       const commands = await dialog.evaluate(
         (element) => JSON.parse(element.dataset.commandPalette).commands,
       );
@@ -59,6 +59,7 @@ for (const colorScheme of ['light', 'dark']) {
         '/privacy',
         '/terms',
         '/status',
+        '/account',
       ]);
       expect(commands.every(({ action }) => action === 'navigate')).toBe(true);
       const panel = await dialog

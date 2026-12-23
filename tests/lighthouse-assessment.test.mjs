@@ -10,7 +10,7 @@ const report = (score) => ({
     Object.keys(config.thresholds).map((name) => [name, { score }]),
   ),
 });
-test('Lighthouse preserves budgets and the receipt-only SEO exception', () => {
+test('Lighthouse preserves budgets and the receipt and sign-in SEO exceptions', () => {
   assert.deepEqual(config.thresholds, {
     accessibility: 0.95,
     'best-practices': 0.95,
@@ -28,8 +28,9 @@ test('Lighthouse preserves budgets and the receipt-only SEO exception', () => {
     '/privacy',
     '/terms',
     '/status',
+    '/account',
   ]);
-  assert.deepEqual(config.noindexRoutes, ['/quote-success']);
+  assert.deepEqual(config.noindexRoutes, ['/quote-success', '/account']);
   assert.ok(
     assessReport(report(1), config.thresholds).every((result) => result.passed),
   );
