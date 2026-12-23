@@ -10,7 +10,8 @@
     "/quote-success",
     "/review",
     "/privacy",
-    "/terms"
+    "/terms",
+    "/status"
   ],
   "noindexRoutes": ["/quote-success"],
   "browser": {
