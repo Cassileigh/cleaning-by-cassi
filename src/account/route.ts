@@ -155,16 +155,32 @@ export function planDay(list: Stop[], home = ''): DayPlan {
 }
 
 /** Only what the planned visit causes, not what was already on that day. */
-export const plannedProblems = ({ stops, legs }: DayPlan) =>
-  legs.filter(
+export const plannedProblems = ({ stops, legs }: DayPlan) => {
+  const problems = legs.filter(
     ({ problem }, index) =>
       problem && (stops[index].planned || stops[index + 1].planned),
   );
+  // Adjacent legs cannot expose a long visit containing two shorter visits.
+  for (let left = 0; left < stops.length; left++) {
+    for (let right = left + 2; right < stops.length; right++) {
+      const a = stops[left];
+      const b = stops[right];
+      if ((a.planned || b.planned) && a.start + a.minutes > b.start)
+        problems.push(leg(a, b));
+    }
+  }
+  return problems;
+};
 
 /** The least-driving order for a day, when it saves enough to be worth asking clients. */
 export function shorterDay(plan: DayPlan, home = '') {
   const { stops } = plan;
-  if (plan.unknown || stops.length < 3 - (home ? 1 : 0) || stops.length > 7)
+  if (
+    plan.unknown ||
+    stops.some((stop) => stop.apple) ||
+    stops.length < 3 - (home ? 1 : 0) ||
+    stops.length > 7
+  )
     return null;
   const cost = (order: Stop[]) =>
     planDay(

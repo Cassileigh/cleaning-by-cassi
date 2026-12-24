@@ -23,6 +23,7 @@ export function database() {
       run: async () => ({
         meta: { changes: Number(sqlite.prepare(sql).run(...values).changes) },
       }),
+      runInBatch: () => sqlite.prepare(sql).run(...values),
     });
     return statement([]);
   };
@@ -36,7 +37,16 @@ export function database() {
     sqlite,
     prepare,
     batch: async (list) => {
-      for (const item of list) await item.run();
+      sqlite.exec('BEGIN');
+      try {
+        // SQLite statements execute synchronously, matching one atomic D1 batch.
+        // Do not yield between BEGIN and COMMIT to a concurrent test request.
+        for (const item of list) item.runInBatch();
+        sqlite.exec('COMMIT');
+      } catch (error) {
+        sqlite.exec('ROLLBACK');
+        throw error;
+      }
     },
   };
 }

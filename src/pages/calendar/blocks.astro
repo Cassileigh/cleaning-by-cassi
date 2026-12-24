@@ -1,0 +1,269 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import { localDay, addDays, clock, longDay } from '../../account/calendar';
+import {
+  BLOCK_KINDS,
+  changeBlocks,
+  emptyBlock,
+  listBlocks,
+  type BlockFields,
+  type TimeBlock,
+} from '../../account/schedule';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+const today = localDay();
+let fields: BlockFields = emptyBlock(today);
+let problems: string[] = [];
+let blocks: TimeBlock[] = [];
+let failed = false;
+try {
+  if (Astro.request.method === 'POST') {
+    const result = await changeBlocks(
+      bindings.ACCOUNTS!,
+      owner.id,
+      Astro.request,
+    );
+    if (result.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: result.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (result.outcome === 'done')
+      return privateRedirect('/calendar/blocks', 303);
+    ({ fields, problems } = result);
+    Astro.response.status = 400;
+  }
+  blocks = await listBlocks(bindings.ACCOUNTS!, today, addDays(today, 365));
+} catch {
+  failed = true;
+  Astro.response.status = 503;
+  console.error('Time off could not be opened.');
+}
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Time off | Cleaning by Cassi"
+  description="Private personal appointments and unavailable time."
+  noindex
+>
+  <div class="blocks">
+    <nav aria-label="Private workspace">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+    </nav>
+    <h1>Protect your time</h1>
+    <p>
+      Personal appointments, holidays and days off reserve time without creating
+      cleaning jobs or income. A date range repeats the same blocked hours each
+      day.
+    </p>
+    {failed ? (
+      <p role="alert">Time off couldn’t be opened. Please try again soon.</p>
+    ) : (
+      <>
+        {problems.length > 0 && (
+          <p role="alert">
+            Check {problems.join(', ')}. End dates must follow start dates, and
+            each block must finish that day.
+          </p>
+        )}
+        <form method="post">
+          <label>
+            Title
+            <input name="title" value={fields.title} maxlength="100" required />
+          </label>
+          <div class="pair">
+            <label>
+              First day
+              <input
+                type="date"
+                name="from"
+                value={fields.from}
+                min="2020-01-01"
+                max="2099-12-31"
+                required
+              />
+            </label>
+            <label>
+              Last day
+              <input
+                type="date"
+                name="until"
+                value={fields.until}
+                min="2020-01-01"
+                max="2099-12-31"
+                required
+              />
+            </label>
+          </div>
+          <div class="pair">
+            <label>
+              Start time
+              <input type="time" name="time" value={fields.time} required />
+            </label>
+            <label>
+              Minutes unavailable
+              <input
+                type="number"
+                name="minutes"
+                value={fields.minutes}
+                min="15"
+                max="1440"
+                step="15"
+                required
+              />
+            </label>
+          </div>
+          <label>
+            Type
+            <select name="kind">
+              {BLOCK_KINDS.map((kind) => (
+                <option value={kind} selected={kind === fields.kind}>
+                  {kind.charAt(0).toUpperCase() + kind.slice(1)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button>Add time off</button>
+        </form>
+        <h2>Coming up</h2>
+        {blocks.length ? (
+          <ul>
+            {blocks.map((block) => (
+              <li>
+                <div>
+                  <strong>{block.title}</strong>
+                  <p>
+                    {longDay(block.starts_on)}
+                    {block.ends_on !== block.starts_on &&
+                      ` through ${longDay(block.ends_on)}`}{' '}
+                    · {clock(block.start_time)} · {block.minutes} minutes each
+                    day
+                  </p>
+                </div>
+                <form method="post">
+                  <input type="hidden" name="do" value="remove" />
+                  <input type="hidden" name="id" value={block.id} />
+                  <button class="quiet" aria-label={`Remove ${block.title}`}>
+                    Remove
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No time off in the next year.</p>
+        )}
+      </>
+    )}
+  </div>
+</PageLayout>
+<style>
+  .blocks {
+    max-width: 44rem;
+    margin: auto;
+  }
+  h1 {
+    font-size: clamp(2rem, 6vw, 3.6rem);
+  }
+  h2 {
+    font-size: 2rem;
+    margin-top: 2rem;
+  }
+  nav {
+    display: flex;
+    gap: 1.5rem;
+    flex-wrap: wrap;
+  }
+  a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    color: var(--accent);
+  }
+  form,
+  label {
+    display: grid;
+    gap: 0.6rem;
+  }
+  form {
+    gap: 1rem;
+  }
+  label {
+    font-weight: 600;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  input,
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    padding: 0.6rem;
+  }
+  button {
+    min-height: 48px;
+    border: 0;
+    border-radius: 24px;
+    background: #6f14d9;
+    color: #fff;
+    padding: 0.6rem 1.25rem;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .quiet {
+    background: var(--surface-soft);
+    color: var(--accent);
+    border: 1px solid var(--border);
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    display: flex;
+    gap: 1rem;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+    padding: 1rem 0;
+  }
+  li div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  li p {
+    margin: 0.3rem 0;
+  }
+  li button {
+    font-size: 0.9rem;
+  }
+  a:focus-visible,
+  button:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+  @media (max-width: 480px) {
+    .pair {
+      grid-template-columns: 1fr;
+    }
+    li {
+      align-items: flex-start;
+      flex-wrap: wrap;
+    }
+  }
+</style>

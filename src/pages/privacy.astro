@@ -53,6 +53,20 @@ import { CONTACT_EMAIL } from '../consts';
   </p>
   <h2>Questions or corrections</h2>
   <p>
+    The private business workspace also keeps client preferences, agreed rates,
+    pets and cleaning instructions, personal time blocks, and the money and
+    mileage entries the team records. These details are stored in this site’s
+    Cloudflare database and are available only to its signed-in owners.
+  </p>
+  <p>
+    If the team enables planner-photo reading, Cloudflare Workers AI processes a
+    photo chosen by the owner. This site does not save the photo. Extracted
+    appointment drafts are kept privately for review and expire after 24 hours;
+    the team must check and save each appointment. Client profiles are not sent
+    to the photo reader, and no outside routing service receives addresses for
+    scheduling.
+  </p>
+  <p>
     To ask about information you submitted or request a correction or deletion,{' '}
     <a href={`mailto:${CONTACT_EMAIL}`}>contact Cassi</a>.
   </p>

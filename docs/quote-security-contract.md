@@ -127,6 +127,62 @@ old. A failed read keeps the last good copy and says so. Nothing is written to A
 `tests/calendar.test.mjs` and `tests/route.test.mjs` cover the rules. `tests/calendar.spec.cjs` signs in to the
 local preview's own throwaway database, never a real one.
 
+The shared feed reader reuses identical recurrence expansions only within one read,
+bounded to 64 patterns and 20,000 retained clocks. Arrays are copied before per-event
+extra/excluded dates are applied. It retains no calendar data across reads and leaves
+timezone, recurrence/count semantics and the existing speed budget unchanged.
+
+## Private business workspace
+
+`/dashboard`, `/clients`, `/clients/edit`, `/business`, `/calendar/week`,
+`/calendar/blocks`, `/calendar/assistant` and `/calendar/import` check the same active
+owner before reads or POSTs. They are no-store/noindex and excluded from the sitemap.
+The public quote path does not create client records or import this workspace.
+
+`clients.ts` owns stable IDs, contacts, pets, notes, frequency, preferred weekday/time,
+flexibility and preliminary zone labels. Archive/reactivate replaces deletion. Profile
+edits do not rewrite booking contact/rate snapshots; links are explicit. Completion
+does not imply payment. Linked history covers the past year and next 90 days, including
+skipped individual visits. Existing unlinked bookings stay separate.
+
+`schedule.ts` owns personal/unavailable ranges, reserving chosen hours each included
+day without creating jobs, destinations or income. Fit checks include blocks and
+uninterrupted inter-visit driving. Overnight cleanings fail validation; outside-work-hour
+visits receive an advisory hold. Nested overlaps cannot hide behind shorter appointments.
+Shorter-day suggestions never permute Apple events and are suppressed on blocked days.
+
+`scheduling-assistant.ts` compares a bounded set of recurring days/times across the month,
+respecting fixed preferences, time off and existing events. Existing series retain their
+occurrence count; unknown travel cannot claim savings. It writes nothing. The booking
+form re-reads current data and asks for one-visit or future-series scope before saving.
+This is a one-client heuristic, not a global optimizer; the 90-day fit horizon is visible.
+
+`business-records.ts` keeps explicit planned/actual income, expense and mileage entries
+with integer cents/tenths of miles. Random keys deduplicate identical retries and reject
+changed payloads reusing a key. Planned and actual totals stay separate. The private POST
+fuel/time calculator stores nothing and excludes supplies, wear, taxes and other costs.
+Estimated drive time never becomes actual mileage. Logs never contain private details.
+
+`planner-import.ts` accepts an owner-selected signature-matched JPEG/PNG/WebP up to
+512 KiB, with a streamed 1 MiB request bound. One fixed Cloudflare vision model receives
+only the photo, month, owner-chosen fallback duration and fixed extraction prompt; client
+profiles are not sent. Strict output has at most 20 rows. Two global atomic daily
+reservations include failures. Uncertain names/dates/times are omitted; absent written
+duration uses the disclosed owner fallback. Generated tools/commands/links are never acted on.
+Owner-bound drafts expire after 24 hours. GET/preview never consumes rows. A one-time
+claim and booking insert share one D1 batch; duplicate/expired/foreign claims abort it.
+Every row needs individual review/save. Photos are not stored; expired rows are physically
+removed on the next successful import. Model output and photos are never logged.
+
+The shared Worker optionally declares `PLANNER_AI` and text `AI_ENABLED` from boolean
+`worker.plannerAi.enabled`. False keeps it inactive. Activation requires account/usage
+verification and owner model-license acceptance. The two-call cap is not an account-wide
+free-usage guarantee. No Google routing, separate agent service or paid AI SDK is provisioned.
+
+Private redirects explicitly retain no-store headers. Astro/Vite local previews disable
+remote bindings, so neither CI nor local browsing can invoke production AI or databases;
+model calls in unit tests are mocked. Production bindings are unchanged by that setting.
+
 ## Regression checks
 
 Run `node --test tests/api-contract.test.mjs`. The tests execute the actual TypeScript handlers with Worker bindings and all external requests mocked; they send no email. CI runs these tests before the build, type check, Worker dry run and dependency audit. Production smoke checks use a deliberately invalid Turnstile token and do not test successful email delivery.

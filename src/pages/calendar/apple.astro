@@ -1,7 +1,11 @@
 ---
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
-import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
 import {
   appleState,
   changeApple,
@@ -14,7 +18,7 @@ export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
 if (!(await currentOwner(Astro.request, bindings)))
-  return Astro.redirect('/account', 303);
+  return privateRedirect('/account', 303);
 
 let state: AppleState | null = null;
 let change: AppleChange | null = null;
@@ -29,7 +33,7 @@ try {
         headers: { 'Cache-Control': 'no-store' },
       });
     if (change === 'connected' || change === 'disconnected')
-      return Astro.redirect('/calendar/apple', 303);
+      return privateRedirect('/calendar/apple', 303);
     Astro.response.status = change === 'link' ? 400 : 502;
   }
   state = await appleState(db);

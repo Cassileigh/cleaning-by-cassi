@@ -20,6 +20,9 @@ import {
   type Stop,
 } from './route';
 import type { Database } from './store';
+import { findClient, type Client } from './clients';
+import { blockProblems, listBlocks } from './schedule';
+import { getImportDraft, importRowClaim } from './planner-import';
 
 const DAY_MS = 86_400_000;
 export const TIME_ZONE = 'America/Chicago';
@@ -51,9 +54,15 @@ export type Cleaning = {
   minutes: number;
   repeats: string;
   repeats_until: string | null;
+  client_id?: number | null;
+  rate_cents?: number;
 };
 /** Visits read from Apple have no record here, so they can't be opened or changed. */
-export type Visit = Cleaning & { on: string; apple?: boolean };
+export type Visit = Cleaning & {
+  on: string;
+  apple?: boolean;
+  completed?: boolean;
+};
 export type Fields = Record<
   | 'client'
   | 'phone'
@@ -128,14 +137,14 @@ export function visitDays(
 }
 
 const COLUMNS =
-  'id, client, phone, address, notes, starts_on, start_time, minutes, repeats, repeats_until';
+  'id, client, phone, address, notes, starts_on, start_time, minutes, repeats, repeats_until, client_id, rate_cents';
 
 export async function listVisits(
   db: Database,
   from: string,
   to: string,
 ): Promise<Visit[]> {
-  const [apple, cleanings, skipped] = await Promise.all([
+  const [apple, cleanings, skipped, completed] = await Promise.all([
     appleVisits(db, TIME_ZONE, from, to),
     db
       .prepare(
@@ -151,13 +160,26 @@ export async function listVisits(
       )
       .bind(from, to)
       .all<{ cleaning_id: number; visit_on: string }>(),
+    db
+      .prepare(
+        'SELECT cleaning_id,visit_on FROM visit_completion WHERE visit_on BETWEEN ? AND ?',
+      )
+      .bind(from, to)
+      .all<{ cleaning_id: number; visit_on: string }>(),
   ]);
   const gone = new Set(
     skipped.results.map((row) => `${row.cleaning_id} ${row.visit_on}`),
   );
+  const done = new Set(
+    completed.results.map((row) => `${row.cleaning_id} ${row.visit_on}`),
+  );
   const own: Visit[] = cleanings.results
     .flatMap((cleaning) =>
-      visitDays(cleaning, from, to).map((on) => ({ ...cleaning, on })),
+      visitDays(cleaning, from, to).map((on) => ({
+        ...cleaning,
+        on,
+        completed: done.has(`${cleaning.id} ${on}`),
+      })),
     )
     .filter(({ id, on }) => !gone.has(`${id} ${on}`));
   // The same visit written in both places is shown once, as the one kept here.
@@ -202,9 +224,14 @@ export async function findVisit(
     )
     .bind(Number(id), on)
     .first<Cleaning>();
-  return cleaning && visitDays(cleaning, on, on).length
-    ? { ...cleaning, on }
-    : null;
+  if (!cleaning || !visitDays(cleaning, on, on).length) return null;
+  const completed = await db
+    .prepare(
+      'SELECT cleaning_id FROM visit_completion WHERE cleaning_id = ? AND visit_on = ?',
+    )
+    .bind(cleaning.id, on)
+    .first();
+  return { ...cleaning, on, completed: !!completed };
 }
 
 export const visitFields = (visit: Visit): Fields => ({
@@ -269,7 +296,16 @@ export type Fit = {
   otherDays: Offer[];
 };
 export type ChangeResult =
-  | { outcome: 'plan'; fields: Fields; fit: Fit; held: boolean; later: boolean }
+  | {
+      outcome: 'plan';
+      fields: Fields;
+      fit: Fit;
+      held: boolean;
+      later: boolean;
+      clientId?: string;
+      draft?: string;
+      row?: string;
+    }
   | { outcome: 'done'; notice: string; day: string }
   | { outcome: 'refused'; status: number }
   | { outcome: 'missing' }
@@ -278,6 +314,9 @@ export type ChangeResult =
       fields: Fields;
       problems: (keyof Fields)[];
       later: boolean;
+      clientId?: string;
+      draft?: string;
+      row?: string;
     };
 
 export const asStop = (visit: Visit): Stop => ({
@@ -332,12 +371,14 @@ export async function fitVisit(
   fields: Fields,
   isReplaced: (visit: Visit) => boolean = () => false,
   today = localDay(),
+  profile?: Client | null,
 ): Promise<Fit> {
   const { date } = fields;
   const last = addDays(date, 90);
   const since = addDays(date, -7) > today ? addDays(date, -7) : today;
   const from = since < date ? since : date;
   const home = await homeZip(db);
+  const blocks = await listBlocks(db, from, last);
   const byDay = Map.groupBy(
     (await listVisits(db, from, last)).filter((visit) => !isReplaced(visit)),
     ({ on }) => on,
@@ -351,7 +392,14 @@ export async function fitVisit(
     planned: true,
   };
   const plan = planDay([...stops(date), planned], home);
-  const problems = plannedProblems(plan).map(({ message }) => message);
+  const problems = [
+    ...plannedProblems(plan).map(({ message }) => message),
+    ...blockProblems(plan, blocks, date),
+  ];
+  if (planned.start < 480 || planned.start + planned.minutes > 1080)
+    problems.push('This falls outside your 8 AM to 6 PM working day.');
+  if (planned.start + planned.minutes > 1440)
+    problems.push('A cleaning must finish on the day it starts.');
   const later = visitDays(
     {
       starts_on: date,
@@ -360,10 +408,13 @@ export async function fitVisit(
     },
     addDays(date, 1),
     last,
-  ).filter((day) =>
-    plannedProblems(planDay([...stops(day), planned])).some(
-      ({ problem }) => problem === 'overlap' || problem === 'tight',
-    ),
+  ).filter(
+    (day) =>
+      plannedProblems(planDay([...stops(day), planned], home)).some(
+        ({ problem }) => problem === 'overlap' || problem === 'tight',
+      ) ||
+      blockProblems(planDay([...stops(day), planned], home), blocks, day)
+        .length > 0,
   );
   if (later.length)
     problems.push(
@@ -375,15 +426,31 @@ export async function fitVisit(
   const added =
     plan.unknown || others.unknown ? null : plan.driving - others.driving;
   const offers = (day: string): Offer[] =>
-    openSlots(stops(day), planned, home).map(
-      ({ start, added, near, known }) => ({
+    openSlots(stops(day), planned, home)
+      .filter(
+        (slot) =>
+          !blockProblems(
+            planDay([...stops(day), { ...planned, start: slot.start }], home),
+            blocks,
+            day,
+          ).length &&
+          (!profile ||
+            profile.flexibility === 'flexible' ||
+            (profile.flexibility === 'day' &&
+              weekday(day) === (profile.preferred_day ?? weekday(date))) ||
+            (profile.flexibility === 'time' &&
+              toTime(slot.start) === (profile.preferred_time || fields.time)) ||
+            (profile.flexibility === 'fixed' &&
+              weekday(day) === (profile.preferred_day ?? weekday(date)) &&
+              toTime(slot.start) === (profile.preferred_time || fields.time))),
+      )
+      .map(({ start, added, near, known }) => ({
         date: day,
         time: toTime(start),
         added,
         near,
         known,
-      }),
-    );
+      }));
   // A visit that already works is only worth moving for less driving.
   const saves = (offer: Offer) =>
     offer.known && added !== null ? added - offer.added : 0;
@@ -444,8 +511,38 @@ export async function changeCalendar(
   const value = (name: string) => String(parsed.data.get(name) ?? '').trim();
 
   const id = value('id');
+  const draftToken = value('draft');
+  const draftRow = value('row');
+  if (draftToken || draftRow) {
+    const draft = await getImportDraft(db, personId, draftToken, now);
+    if (
+      id ||
+      !/^\d{1,2}$/.test(draftRow) ||
+      !draft?.rows[Number(draftRow)] ||
+      draft.claimed.includes(Number(draftRow))
+    )
+      return { outcome: 'refused', status: 409 };
+  }
   const visit = id ? await findVisit(db, id, value('on')) : null;
   if (id && !visit) return { outcome: 'missing' };
+  if (value('do') === 'complete' || value('do') === 'reopen') {
+    if (!visit || visit.on > localDay(now))
+      return { outcome: 'refused', status: 400 };
+    await (
+      value('do') === 'complete'
+        ? db
+            .prepare(
+              'INSERT OR REPLACE INTO visit_completion (cleaning_id,visit_on,completed_at,updated_by) VALUES (?,?,?,?)',
+            )
+            .bind(visit.id, visit.on, now, personId)
+        : db
+            .prepare(
+              'DELETE FROM visit_completion WHERE cleaning_id = ? AND visit_on = ?',
+            )
+            .bind(visit.id, visit.on)
+    ).run();
+    return { outcome: 'done', notice: 'updated', day: visit.on };
+  }
   const repeating = !!visit && visit.repeats !== 'none';
   const later = value('scope') === 'later';
   const onlyThis = repeating && !later;
@@ -479,15 +576,39 @@ export async function changeCalendar(
   const fields = Object.fromEntries(
     Object.keys(RULES).map((name) => [name, value(name)]),
   ) as Fields;
+  const profileId = value('clientId') || String(visit?.client_id ?? '');
+  const profile = profileId ? await findClient(db, profileId) : null;
+  if (
+    profileId &&
+    (!profile || (!profile.active && profile.id !== visit?.client_id))
+  )
+    return { outcome: 'refused', status: 400 };
   // A tapped suggestion carries its own day and time.
   const [, day, time] = /^(\S+) (\S+)$/.exec(value('use')) ?? [];
   if (day) Object.assign(fields, { date: day, time });
   if (onlyThis) fields.repeats = 'none';
   if (fields.repeats === 'none') fields.until = '';
   const problems = validateFields(fields, RULES) as (keyof Fields)[];
+  if (
+    !problems.includes('time') &&
+    toMinutes(fields.time) + Number(fields.minutes) > 1440 &&
+    !problems.includes('minutes')
+  )
+    problems.push('minutes');
   if (fields.until && fields.until < fields.date && !problems.includes('until'))
     problems.push('until');
-  if (problems.length) return { outcome: 'check', fields, problems, later };
+  if (problems.length)
+    return {
+      outcome: 'check',
+      fields,
+      problems,
+      later,
+      clientId: profileId,
+      draft: draftToken,
+      row: draftRow,
+    };
+  if (profile && !fields.phone && !fields.address)
+    Object.assign(fields, { phone: profile.phone, address: profile.address });
   if (!visit && !fields.address && !fields.phone) {
     const known = await db
       .prepare(
@@ -507,6 +628,7 @@ export async function changeCalendar(
         other.id === visit.id &&
         (onlyThis ? other.on === visit.on : other.on >= visit.on),
       localDay(now),
+      profile,
     );
     const asked = value('do') !== 'save';
     // Fixing a phone number or note shouldn't reopen the question of when to go.
@@ -517,7 +639,16 @@ export async function changeCalendar(
         (name) => fields[name] !== before[name],
       );
     if (asked || fit.problems.length || (moved && fit.tip))
-      return { outcome: 'plan', fields, fit, held: !asked, later };
+      return {
+        outcome: 'plan',
+        fields,
+        fit,
+        held: !asked,
+        later,
+        clientId: profileId,
+        draft: draftToken,
+        row: draftRow,
+      };
   }
 
   const values = [
@@ -533,42 +664,49 @@ export async function changeCalendar(
     personId,
     now,
   ];
+  const clientId = profile?.id ?? null;
+  // A profile change never rewrites the booked rate of a past appointment.
+  const rate = visit?.rate_cents ?? profile?.rate_cents ?? 0;
   const add = () =>
     db
       .prepare(
         `INSERT INTO cleanings (client, phone, address, notes, starts_on, start_time,
-           minutes, repeats, repeats_until, updated_by, updated_at, created_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11)`,
+           minutes, repeats, repeats_until, updated_by, updated_at, created_at, client_id, rate_cents)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13)`,
       )
-      .bind(...values);
-  await db.batch(
-    !visit
-      ? [add()]
-      : onlyThis
-        ? [skip(), add()]
-        : whole
-          ? [
-              db
-                .prepare(
-                  `UPDATE cleanings SET client = ?1, phone = ?2, address = ?3, notes = ?4,
+      .bind(...values, clientId, rate);
+  const changes = !visit
+    ? [add()]
+    : onlyThis
+      ? [skip(), add()]
+      : whole
+        ? [
+            db
+              .prepare(
+                `UPDATE cleanings SET client = ?1, phone = ?2, address = ?3, notes = ?4,
                      starts_on = ?5, start_time = ?6, minutes = ?7, repeats = ?8,
-                     repeats_until = ?9, updated_by = ?10, updated_at = ?11
-                   WHERE id = ?12`,
-                )
-                .bind(...values, visit.id),
-            ]
-          : [
-              endBefore(),
-              add(),
-              // Visits already cancelled stay cancelled in the new run.
-              db
-                .prepare(
-                  `UPDATE skipped_visits SET cleaning_id = last_insert_rowid()
+                     repeats_until = ?9, updated_by = ?10, updated_at = ?11,
+                     client_id = ?12, rate_cents = ?13
+                   WHERE id = ?14`,
+              )
+              .bind(...values, clientId, rate, visit.id),
+          ]
+        : [
+            endBefore(),
+            add(),
+            // Visits already cancelled stay cancelled in the new run.
+            db
+              .prepare(
+                `UPDATE skipped_visits SET cleaning_id = last_insert_rowid()
                    WHERE cleaning_id = ? AND visit_on > ?`,
-                )
-                .bind(visit.id, visit.on),
-            ],
-  );
+              )
+              .bind(visit.id, visit.on),
+          ];
+  if (draftToken)
+    changes.unshift(
+      importRowClaim(db, personId, draftToken, Number(draftRow), now),
+    );
+  await db.batch(changes);
   return { outcome: 'done', notice: 'saved', day: fields.date };
 }
 

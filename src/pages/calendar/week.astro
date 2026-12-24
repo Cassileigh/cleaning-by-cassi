@@ -1,0 +1,176 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  addDays,
+  localDay,
+  validDay,
+  weekday,
+  listVisits,
+  clock,
+  longDay,
+  type Visit,
+} from '../../account/calendar';
+import { listBlocks, blocksOn, type TimeBlock } from '../../account/schedule';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return privateRedirect('/account', 303);
+const asked = Astro.url.searchParams.get('on') ?? '';
+const on = validDay(asked) ? asked : localDay();
+const first = addDays(on, -((weekday(on) + 6) % 7));
+const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
+let visits: Visit[] = [];
+let blocks: TimeBlock[] = [];
+let failed = false;
+try {
+  [visits, blocks] = await Promise.all([
+    listVisits(bindings.ACCOUNTS!, first, days[6]),
+    listBlocks(bindings.ACCOUNTS!, first, days[6]),
+  ]);
+} catch {
+  failed = true;
+  Astro.response.status = 503;
+  console.error('Calendar week could not be read.');
+}
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Week calendar | Cleaning by Cassi"
+  description="Your private week of cleanings and personal appointments."
+  noindex
+>
+  <h1>Your week</h1>
+  <nav aria-label="Calendar views">
+    <a href="/dashboard">Dashboard</a>
+    <a href={`/calendar?month=${on.slice(0, 7)}`}>Month</a>
+    <a href={`/calendar/day?on=${on}`}>Day</a>
+    <a href={`/calendar/week?on=${addDays(first, -7)}`}>← Previous week</a>
+    <a href={`/calendar/week?on=${addDays(first, 7)}`}>Next week →</a>
+  </nav>
+  {failed ? (
+    <p role="alert">This week couldn’t be opened. Please try again soon.</p>
+  ) : (
+    <div class="week">
+      {days.map((day) => (
+        <section>
+          <h2>
+            <a href={`/calendar/day?on=${day}`}>{longDay(day)}</a>
+          </h2>
+          <ul>
+            {visits
+              .filter((visit) => visit.on === day)
+              .map((visit) => (
+                <li>
+                  <a
+                    href={
+                      visit.apple
+                        ? `/calendar/day?on=${day}`
+                        : `/calendar/edit?id=${visit.id}&on=${day}`
+                    }
+                  >
+                    <strong>{visit.client}</strong>
+                    <span>
+                      {clock(visit.start_time)}–
+                      {clock(visit.start_time, visit.minutes)}
+                      {visit.apple ? ' · Apple' : ''}
+                      {visit.completed ? ' · Completed' : ''}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            {blocksOn(blocks, day).map((block) => (
+              <li class="personal">
+                <a href="/calendar/blocks">
+                  <strong>{block.title}</strong>
+                  <span>
+                    {clock(block.start_time)} · {block.minutes} minutes ·
+                    Personal time
+                  </span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          {!visits.some((visit) => visit.on === day) &&
+            !blocksOn(blocks, day).length && <p>Nothing booked.</p>}
+          <a class="add" href={`/calendar/edit?date=${day}`}>
+            Add a cleaning
+          </a>
+        </section>
+      ))}
+    </div>
+  )}
+</PageLayout>
+<style>
+  h1 {
+    font-size: clamp(2.2rem, 6vw, 3.6rem);
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+  }
+  .week {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin-top: 1rem;
+  }
+  section {
+    min-width: 0;
+    padding: 1.25rem;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+  }
+  h2 {
+    font-size: 1.4rem;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    margin: 0.5rem 0;
+    border-left: 3px solid var(--pink);
+    padding-left: 0.7rem;
+  }
+  .personal {
+    border-left-color: var(--accent);
+    border-left-style: dashed;
+  }
+  li a {
+    display: grid;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+  li span {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .add {
+    font-weight: 700;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+  @media (max-width: 600px) {
+    .week {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
