@@ -1,3 +1,4 @@
+import { HOME_BASE } from '../consts';
 import places from './zip-places.json';
 
 // Drive times come from ZIP code centers kept in this repository, so no client
@@ -59,11 +60,16 @@ export function zipOf(address: string) {
   return zips.filter((zip) => Object.hasOwn(table, zip)).at(-1) ?? null;
 }
 
+function position(place: string): readonly [number, number] | null {
+  if (place === HOME_BASE.name) return HOME_BASE.position;
+  const zip = zipOf(place);
+  return zip ? table[zip] : null;
+}
+
 export function driveMinutes(from: string, to: string): number | null {
-  const [a, b] = [zipOf(from), zipOf(to)];
+  const [a, b] = [position(from), position(to)];
   if (!a || !b) return null;
-  if (a === b) return 10;
-  const [[latA, lonA], [latB, lonB]] = [table[a], table[b]];
+  const [[latA, lonA], [latB, lonB]] = [a, b];
   const squeeze = Math.cos((((latA + latB) / 2) * Math.PI) / 180);
   const miles =
     Math.hypot(latA - latB, (lonA - lonB) * squeeze) *

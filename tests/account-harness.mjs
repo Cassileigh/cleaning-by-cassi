@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
 import vm from 'node:vm';
 import ts from 'typescript';
 
 const root = new URL('../', import.meta.url);
+const packages = createRequire(import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');
 export const origin = 'https://cleaningbycassi.com';
 
@@ -101,7 +103,9 @@ export function load(entry, overrides = {}) {
     vm.runInContext(`(function (exports, require) {${code}\n})`, context)(
       exports,
       (path) =>
-        module(new URL(path.endsWith('.json') ? path : `${path}.ts`, url)),
+        !path.startsWith('.')
+          ? packages(path)
+          : module(new URL(path.endsWith('.json') ? path : `${path}.ts`, url)),
     );
     return exports;
   };

@@ -110,3 +110,15 @@ test('a form post from another site is refused and a plain visit returns to the 
   expect(visit.status()).toBe(303);
   expect(visit.headers().location).toBe('/account');
 });
+
+test('a browser without passkeys only sees the emailed code', async ({
+  page,
+}) => {
+  await prepare(page);
+  await page.addInitScript(() => {
+    delete window.PublicKeyCredential;
+  });
+  await page.goto(`${origin}/account`);
+  await expect(page.locator('form[data-passkey]')).toBeHidden();
+  await expect(page.getByLabel('Email', { exact: true })).toBeVisible();
+});

@@ -8,6 +8,7 @@ import {
   SESSION_COOKIE,
   type AccountBindings,
 } from '../../account/actions';
+import { listPasskeys, type SavedPasskey } from '../../account/passkeys';
 import {
   CODE_MINUTES,
   findSession,
@@ -32,18 +33,27 @@ const notices: Record<string, string> = {
   unavailable: 'Sign-in isn’t available right now. Please try again later.',
   'signed-out': 'You’re signed out.',
   'device-out': 'Signed out there.',
+  passkey: 'That didn’t work. Please use an emailed code instead.',
+  'passkey-added': 'You’re set. Next time, sign in with a glance or a touch.',
+  'passkey-not-added': 'That wasn’t set up. Please try again.',
+  'passkey-removed':
+    'Removed. You can delete it from your phone’s saved passwords too.',
 };
 const key = Astro.url.searchParams.get('notice') ?? '';
 
 const session = readCookie(Astro.request, SESSION_COOKIE);
 let person: Person | null = null;
 let devices: Device[] = [];
+let passkeys: SavedPasskey[] = [];
 let failed = false;
 try {
   if (bindings.ACCOUNTS && session) {
     person = await findSession(bindings.ACCOUNTS, session);
     if (person)
-      devices = await listDevices(bindings.ACCOUNTS, person.id, session);
+      [devices, passkeys] = await Promise.all([
+        listDevices(bindings.ACCOUNTS, person.id, session),
+        listPasskeys(bindings.ACCOUNTS, person.id),
+      ]);
   }
 } catch {
   console.error('Account page could not be read.');
@@ -86,6 +96,54 @@ const seen = new Intl.DateTimeFormat('en-US', {
             Open the calendar
           </a>
         )}
+        <h2>Face ID and fingerprint</h2>
+        <p class="lead">
+          {passkeys.length
+            ? 'Sign in with a glance or a touch. An emailed code always works too.'
+            : 'Skip the emailed code next time. Your face and fingerprint never leave your device.'}
+        </p>
+        {passkeys.length > 0 && (
+          <ul>
+            {passkeys.map((passkey) => (
+              <li>
+                <div>
+                  <strong>{passkey.device}</strong>
+                  <small>
+                    {passkey.last_used_at
+                      ? `Last used ${seen.format(passkey.last_used_at)}`
+                      : `Added ${seen.format(passkey.created_at)}`}
+                  </small>
+                </div>
+                <form method="post" action="/account/passkey-remove">
+                  <input type="hidden" name="passkey" value={passkey.id} />
+                  <button
+                    class="quiet"
+                    type="submit"
+                    aria-label={`Remove Face ID or fingerprint for ${passkey.device}`}
+                  >
+                    Remove
+                  </button>
+                </form>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form
+          class="passkey"
+          method="post"
+          action="/account/passkey-add"
+          data-passkey="add"
+          data-options="/account/passkey-options"
+          hidden
+        >
+          <input type="hidden" name="response" />
+          <button class={passkeys.length ? 'quiet' : undefined} type="submit">
+            {passkeys.length
+              ? 'Add another device'
+              : 'Set up Face ID or fingerprint'}
+          </button>
+          <p role="status" />
+        </form>
         <h2>Where you’re signed in</h2>
         <ul>
           {devices.map((device) => (
@@ -160,6 +218,19 @@ const seen = new Intl.DateTimeFormat('en-US', {
       </>
     ) : (
       <>
+        <form
+          class="passkey"
+          method="post"
+          action="/account/passkey"
+          data-passkey="sign-in"
+          data-options="/account/passkey-options"
+          hidden
+        >
+          <input type="hidden" name="response" />
+          <button type="submit">Use Face ID or fingerprint</button>
+          <p role="status" />
+          <p class="note">Not set up yet? Sign in with your email first.</p>
+        </form>
         <p class="lead">
           Enter your email and we’ll send you a code. There’s no password to
           remember.
@@ -206,6 +277,7 @@ const seen = new Intl.DateTimeFormat('en-US', {
       </>
     )}
   </div>
+  {!waiting && <script is:inline src="/passkey-engine.js"></script>}
   {!person && !waiting && (
     <Fragment>
       <script is:inline src="/turnstile-engine.js"></script>
@@ -313,6 +385,19 @@ const seen = new Intl.DateTimeFormat('en-US', {
     background: transparent;
     color: var(--accent);
     font-weight: 600;
+  }
+  .passkey {
+    margin: 1.25rem 0;
+  }
+  .passkey .note {
+    margin: 0.6rem 0 0;
+  }
+  .passkey [role='status'] {
+    margin: 0.6rem 0 0;
+    font-weight: 600;
+  }
+  .passkey [role='status']:empty {
+    display: none;
   }
   ul {
     margin: 0;

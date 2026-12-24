@@ -70,7 +70,13 @@ there cannot stop a quote.
    for 30 days. The database holds only SHA-256 digests of codes and tokens.
 6. Switching a person off ends their access on the next request. Each person sees and
    can end only their own devices.
-7. Pages and answers are `no-store` and noindex. Logs never hold an address, code,
+7. Face ID and fingerprint sign-in are passkeys, checked by the shared
+   `src/passkey-engine.ts`. Adding one needs a signed-in session; user verification is
+   always required. A challenge is random, tied to one browser and purpose, and works
+   once within five minutes. Asking for one uses `QUOTE_RATE_LIMITER`. Only the public
+   key is kept. Passkeys belong to the bare domain, so they work with and without `www`.
+   Emailed codes always remain as the way back in.
+8. Pages and answers are `no-store` and noindex. Logs never hold an address, code,
    token or provider body.
 
 `node --test tests/sign-in.test.mjs` runs the real handler against the real migration
@@ -91,9 +97,9 @@ hour or a 45-minute drive holds the save, offers better times and nearby days, a
 allows "Save it anyway". The goal is less time in the car: choices
 are ranked by the driving they add to the whole day, and a workable time is also held
 when another saves 10 minutes or more, or when it means a trip for one client while
-another day is already nearby. `/calendar/day` suggests a shorter visiting order. An
-owner may save a home ZIP code (`planner`, never a street address) so trips from home
-and back count. Repeats are checked 90 days ahead. Drive times are estimates
+another day is already nearby. `/calendar/day` suggests a shorter visiting order. Days
+start and end at the public starting landmark on the service map (`HOME_BASE` in
+`src/consts.ts`). An owner may choose another ZIP code (`planner`, never a street address). Repeats are checked 90 days ahead. Drive times are estimates
 between ZIP code centers in `src/account/zip-places.json`, taken from the public-domain
 2025 U.S. Census ZCTA Gazetteer within 75 miles of Menasha. Client addresses are never
 sent to a map service; Directions opens Apple Maps only when someone taps it.

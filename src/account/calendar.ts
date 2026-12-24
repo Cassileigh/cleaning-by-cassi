@@ -5,6 +5,7 @@ import {
   validPhone,
   type StringRule,
 } from '../form-schema';
+import { HOME_BASE } from '../consts';
 import { appleVisits } from './apple';
 import {
   openSlots,
@@ -290,14 +291,15 @@ export const asStop = (visit: Visit): Stop => ({
     : `/calendar/edit?id=${visit.id}&on=${visit.on}`,
 });
 
+/** Where the day starts: the map's starting landmark unless an owner chose another ZIP. */
 export async function homeZip(db: Database) {
   const row = await db
     .prepare('SELECT home_zip FROM planner WHERE id = 1')
     .first<{ home_zip: string }>();
-  return row?.home_zip ?? '';
+  return row?.home_zip ?? HOME_BASE.name;
 }
 
-/** Remembers where the day starts. Only a ZIP code is accepted, and blank forgets it. */
+/** Remembers where the day starts. Only a ZIP code is accepted; blank goes back to home base. */
 export async function saveHomeZip(
   db: Database,
   request: Request,
@@ -382,9 +384,7 @@ export async function fitVisit(
         known,
       }),
     );
-  // A visit that already works is only worth moving for less driving. An empty
-  // day costs a whole trip, even when home is not set and it can't be measured.
-  const special = !others.stops.length && !home;
+  // A visit that already works is only worth moving for less driving.
   const saves = (offer: Offer) =>
     offer.known && added !== null ? added - offer.added : 0;
   const better = (offer: Offer) =>
@@ -402,22 +402,17 @@ export async function fitVisit(
         !byDay.get(day)!.some(({ client }) => client === fields.client),
     )
     .flatMap((day) => offers(day).slice(0, 1))
-    .filter(
-      (offer) =>
-        offer.known &&
-        (home ? better(offer) : offer.added <= 20) &&
-        (special || better(offer)),
-    )
+    .filter((offer) => offer.known && better(offer))
     .sort((a, b) => a.added - b.added || a.date.localeCompare(b.date))
     .slice(0, 3);
   const most = Math.max(0, ...[...sameDay, ...otherDays].map(saves));
   const tip = problems.length
     ? ''
-    : special && otherDays.length
-      ? `That’s a trip just for ${fields.client}. You’ll already be nearby on another day.`
-      : most >= WORTH_MOVING
+    : most < WORTH_MOVING
+      ? ''
+      : others.stops.length
         ? `This works, but another time saves about ${span(most)} of driving.`
-        : '';
+        : `That’s a trip just for ${fields.client}. Another day you’re nearby saves about ${span(most)} of driving.`;
   return { plan, problems, tip, sameDay, otherDays };
 }
 

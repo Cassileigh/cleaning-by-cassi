@@ -4,6 +4,28 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 24 Face ID — release pending
+
+Owner request. `/account` can add and use passkeys: Face ID, fingerprint or a device PIN.
+`src/passkey-engine.ts` and `public/passkey-engine.js` are shared engines, so AlienX
+carries the same files and `@simplewebauthn/server` version without using them yet.
+Migration `0005_passkeys.sql` adds two empty tables before merge.
+
+The Lighthouse workflow now reads system fonts before measuring. On Cleaning by Cassi
+[PR #178](https://github.com/Cassileigh/cleaning-by-cassi/pull/178) the first homepage
+sample scored 0.84 (minimum 0.85): its trace shows one 509 ms layout with 17 ms of CPU,
+so 490 ms was waiting. Locally, unread fonts slowed that layout from about 58 to 74 ms and
+reading them first removed the difference. The disk wait on the runner is therefore the
+likely cause, not a proven one. Budgets, sample count and retry rules are unchanged.
+
+## December 24 home base — release pending
+
+Owner request: use the starting place the site already names. The planner now starts and
+ends each day at Stone Toad in Menasha, the landmark printed on `service-area-map.webp`,
+unless an owner picks another ZIP code. Its position is about three miles from the center
+of its ZIP code, so the landmark itself is used.
+Adoption: site-only.
+
 ## December 24 Apple calendar — release pending
 
 Owner approved reading an Apple calendar through a share link. `/calendar/apple` connects
@@ -14,7 +36,7 @@ read-only. See the [contract](quote-security-contract.md#private-calendar). Migr
 with a linked AlienX change; the page and storage are site-only. No real Apple calendar
 has been read yet; that needs an owner's link.
 
-## December 24 less driving — release pending
+## December 24 less driving — verified
 
 Owner clarification: the planner exists to cut travel and time wasted in the car. Times
 are now ranked by driving added to the whole day, shorter choices hold the save, the day
@@ -22,6 +44,9 @@ page suggests a shorter order, and a home ZIP code counts the trips from home an
 Idle warnings start at one hour. The owner confirmed 8 AM to 6 PM as working hours and
 approved reading an Apple calendar through a share link.
 Migration `0003_planner.sql` adds one empty table before merge. Adoption: site-only.
+[PR #175](https://github.com/Cassileigh/cleaning-by-cassi/pull/175) merged as
+`ae2c468e847d4e01da2d1b5199008449b4a9aef4`; Smoke and Integrity passed and both hosts
+served it.
 
 ## December 23 private calendar — verified
 
