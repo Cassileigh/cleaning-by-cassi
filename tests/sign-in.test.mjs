@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { database, load, origin } from './account-harness.mjs';
+import { softPasskey } from './soft-passkey.mjs';
 
 const MINUTE = 60_000;
 
@@ -48,6 +49,8 @@ function site(overrides) {
         else jar.delete(name);
       }
       assert.equal(response.headers.get('cache-control'), 'no-store');
+      if (response.headers.get('content-type')?.includes('json'))
+        return response.json();
       return response.headers.get('location') ?? response.status;
     };
     return { jar, post };
@@ -314,5 +317,121 @@ test('a sign-in ends after thirty days or as soon as the person is switched off'
   assert.equal(
     await phone.post('devices', { device: 'all' }),
     '/account?notice=expired',
+  );
+});
+
+test('Face ID signs a person back in on a new visit, and codes still work', async () => {
+  const { db, browser, signIn, count } = site();
+  const phone = softPasskey(origin);
+  const person = await signIn();
+  const making = await person.post('passkey-options', { purpose: 'add' });
+  assert.equal(making.rp.id, 'cleaningbycassi.com');
+  assert.equal(making.user.name, 'one@example.com');
+  assert.equal(
+    await person.post('passkey-add', { response: phone.add(making) }),
+    '/account?notice=passkey-added',
+  );
+  assert.equal(count('passkey_challenges'), 0);
+  assert.equal(
+    db.sqlite.prepare('SELECT device FROM passkeys').get().device,
+    'iPhone · Safari',
+  );
+
+  const later = browser();
+  const options = await later.post('passkey-options', { purpose: 'sign-in' });
+  const response = phone.signIn(options);
+  assert.equal(await later.post('passkey', { response }), '/account');
+  assert.ok(later.jar.has('__Host-account'));
+  assert.ok(!later.jar.has('__Host-passkey'));
+  assert.equal(count('sessions'), 2);
+  // The same answer never works again.
+  assert.equal(
+    await later.post('passkey', { response }),
+    '/account?notice=passkey',
+  );
+  assert.equal(count('sessions'), 2);
+  await signIn();
+});
+
+test('a challenge belongs to one browser, purpose and five minutes', async () => {
+  const { state, browser, signIn, count } = site();
+  const phone = softPasskey(origin);
+  const person = await signIn();
+  // Signed out, nobody can start adding one.
+  assert.equal(
+    await browser().post('passkey-options', { purpose: 'add' }),
+    '/account?notice=expired',
+  );
+  assert.equal(
+    await browser().post('passkey-add', { response: '{}' }),
+    '/account?notice=expired',
+  );
+  // A sign-in challenge cannot add a passkey.
+  const wrong = await person.post('passkey-options', { purpose: 'sign-in' });
+  assert.equal(
+    await person.post('passkey-add', {
+      response: phone.add({ ...wrong, user: {} }),
+    }),
+    '/account?notice=passkey-not-added',
+  );
+  assert.equal(count('passkeys'), 0);
+  const making = await person.post('passkey-options', { purpose: 'add' });
+  await person.post('passkey-add', { response: phone.add(making) });
+  assert.equal(count('passkeys'), 1);
+
+  const mine = browser();
+  const options = await mine.post('passkey-options', { purpose: 'sign-in' });
+  const refused = '/account?notice=passkey';
+  const response = phone.signIn(options);
+  assert.equal(await browser().post('passkey', { response }), refused);
+  state.now += 5 * MINUTE + 1;
+  assert.equal(await mine.post('passkey', { response }), refused);
+});
+
+test('removing a passkey, or switching its person off, ends it at once', async () => {
+  const { db, browser, signIn, count } = site();
+  const phone = softPasskey(origin);
+  const person = await signIn();
+  const making = await person.post('passkey-options', { purpose: 'add' });
+  await person.post('passkey-add', { response: phone.add(making) });
+  const attempt = async () => {
+    const visitor = browser();
+    const options = await visitor.post('passkey-options', {});
+    return visitor.post('passkey', { response: phone.signIn(options) });
+  };
+  assert.equal(await attempt(), '/account');
+  db.sqlite.exec('UPDATE people SET active = 0 WHERE id = 1');
+  assert.equal(await attempt(), '/account?notice=passkey');
+  db.sqlite.exec('UPDATE people SET active = 1 WHERE id = 1');
+
+  // Another person cannot remove it.
+  db.sqlite.exec('UPDATE passkeys SET person_id = 2');
+  await person.post('passkey-remove', { passkey: '1' });
+  assert.equal(count('passkeys'), 1);
+  db.sqlite.exec('UPDATE passkeys SET person_id = 1');
+  assert.equal(
+    await person.post('passkey-remove', { passkey: '1' }),
+    '/account?notice=passkey-removed',
+  );
+  assert.equal(count('passkeys'), 0);
+  assert.equal(await attempt(), '/account?notice=passkey');
+});
+
+test('asking for a challenge is rate limited, and ten passkeys is the most', async () => {
+  const { db, env, browser, signIn } = site();
+  const person = await signIn();
+  for (let n = 0; n < 10; n++)
+    db.sqlite.exec(
+      `INSERT INTO passkeys (credential_id, person_id, public_key, counter, transports, device, created_at)
+       VALUES ('k${n}', 1, '', 0, '', 'A browser', 0)`,
+    );
+  assert.equal(
+    await person.post('passkey-options', { purpose: 'add' }),
+    '/account?notice=invalid',
+  );
+  env.QUOTE_RATE_LIMITER.limit = async () => ({ success: false });
+  assert.equal(
+    await browser().post('passkey-options', {}),
+    '/account?notice=busy',
   );
 });

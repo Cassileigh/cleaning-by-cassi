@@ -70,7 +70,13 @@ there cannot stop a quote.
    for 30 days. The database holds only SHA-256 digests of codes and tokens.
 6. Switching a person off ends their access on the next request. Each person sees and
    can end only their own devices.
-7. Pages and answers are `no-store` and noindex. Logs never hold an address, code,
+7. Face ID and fingerprint sign-in are passkeys, checked by the shared
+   `src/passkey-engine.ts`. Adding one needs a signed-in session; user verification is
+   always required. A challenge is random, tied to one browser and purpose, and works
+   once within five minutes. Asking for one uses `QUOTE_RATE_LIMITER`. Only the public
+   key is kept. Passkeys belong to the bare domain, so they work with and without `www`.
+   Emailed codes always remain as the way back in.
+8. Pages and answers are `no-store` and noindex. Logs never hold an address, code,
    token or provider body.
 
 `node --test tests/sign-in.test.mjs` runs the real handler against the real migration

@@ -4,6 +4,13 @@ import { acceptMail } from '../form-delivery';
 import { sendMail } from '../mail';
 import type { ApplicationBindings } from '../bindings';
 import {
+  addPasskey,
+  PASSKEY_MINUTES,
+  passkeyOptions,
+  redeemPasskey,
+  removePasskey,
+} from './passkeys';
+import {
   CODE_MINUTES,
   describeDevice,
   endOtherSessions,
@@ -21,6 +28,7 @@ import {
 export type AccountBindings = ApplicationBindings & { ACCOUNTS?: Database };
 export const SESSION_COOKIE = '__Host-account';
 export const CODE_COOKIE = '__Host-sign-in';
+export const PASSKEY_COOKIE = '__Host-passkey';
 export const TURNSTILE_ACTION = 'account';
 
 export function readCookie(request: Request, name: string) {
@@ -108,9 +116,19 @@ export async function handleAccountAction(
   const ip = request.headers.get('CF-Connecting-IP') ?? 'unknown';
   const session = readCookie(request, SESSION_COOKIE);
   const browser = readCookie(request, CODE_COOKIE);
+  const device = describeDevice(request.headers.get('user-agent'));
+  const signIn = async (personId: number) => {
+    await endSession(db, session);
+    const token = await startSession(db, personId, device);
+    return back(undefined, [
+      cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400),
+      cookie(CODE_COOKIE, '', 0),
+      cookie(PASSKEY_COOKIE, '', 0),
+    ]);
+  };
 
   try {
-    if (action === 'start' || action === 'code') {
+    if (['start', 'code', 'passkey-options'].includes(action ?? '')) {
       const allowed = await env.QUOTE_RATE_LIMITER?.limit({
         key: `account:${ip}`,
       });
@@ -153,16 +171,52 @@ export async function handleAccountAction(
           ? await redeemCode(db, browser, code)
           : null;
         if (!personId) return back('code');
-        await endSession(db, session);
-        const token = await startSession(
+        return await signIn(personId);
+      }
+      case 'passkey-options': {
+        const adding = value('purpose') === 'add';
+        const person = adding ? await findSession(db, session) : null;
+        if (adding && !person) return back('expired');
+        const token = randomToken();
+        const options = await passkeyOptions(db, request.url, token, person);
+        if (!options) return back('invalid');
+        return Response.json(options, {
+          headers: {
+            'Cache-Control': 'no-store',
+            'Set-Cookie': cookie(PASSKEY_COOKIE, token, PASSKEY_MINUTES * 60),
+          },
+        });
+      }
+      case 'passkey': {
+        const personId = await redeemPasskey(
           db,
-          personId,
-          describeDevice(request.headers.get('user-agent')),
+          request.url,
+          readCookie(request, PASSKEY_COOKIE),
+          value('response'),
         );
-        return back(undefined, [
-          cookie(SESSION_COOKIE, token, SESSION_DAYS * 86_400),
-          cookie(CODE_COOKIE, '', 0),
+        return personId ? await signIn(personId) : back('passkey');
+      }
+      case 'passkey-add': {
+        const person = await findSession(db, session);
+        if (!person) return back('expired');
+        const added = await addPasskey(
+          db,
+          request.url,
+          readCookie(request, PASSKEY_COOKIE),
+          person,
+          value('response'),
+          device,
+        );
+        return back(added ? 'passkey-added' : 'passkey-not-added', [
+          cookie(PASSKEY_COOKIE, '', 0),
         ]);
+      }
+      case 'passkey-remove': {
+        const person = await findSession(db, session);
+        if (!person) return back('expired');
+        if (!/^\d{1,9}$/.test(value('passkey'))) return back('invalid');
+        await removePasskey(db, person.id, Number(value('passkey')));
+        return back('passkey-removed');
       }
       case 'restart':
         return back(undefined, [cookie(CODE_COOKIE, '', 0)]);
@@ -172,14 +226,14 @@ export async function handleAccountAction(
       case 'devices': {
         const person = await findSession(db, session);
         if (!person || !session) return back('expired');
-        const device = value('device');
-        if (device !== 'all' && !/^[0-9a-f]{24}$/.test(device))
+        const other = value('device');
+        if (other !== 'all' && !/^[0-9a-f]{24}$/.test(other))
           return back('invalid');
         await endOtherSessions(
           db,
           person.id,
           session,
-          device === 'all' ? null : device,
+          other === 'all' ? null : other,
         );
         return back('device-out');
       }

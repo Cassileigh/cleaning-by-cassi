@@ -24,6 +24,8 @@ function open() {
 function seed() {
   const db = open();
   for (const table of [
+    'passkey_challenges',
+    'passkeys',
     'planner',
     'apple_calendar',
     'skipped_visits',
@@ -281,3 +283,70 @@ for (const colorScheme of ['light', 'dark'])
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
     });
+
+test('Face ID is set up, signs in on a new visit and can be removed', async ({
+  page,
+  context,
+  browserName,
+}) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium has a test passkey');
+  // Passkeys need a name rather than an IP address, even locally.
+  const local = 'http://localhost:4321';
+  await context.setExtraHTTPHeaders({});
+  const device = await context.newCDPSession(page);
+  await device.send('WebAuthn.enable');
+  const { authenticatorId } = await device.send(
+    'WebAuthn.addVirtualAuthenticator',
+    {
+      options: {
+        protocol: 'ctap2',
+        transport: 'internal',
+        hasResidentKey: true,
+        hasUserVerification: true,
+        isUserVerified: true,
+        automaticPresenceSimulation: true,
+      },
+    },
+  );
+  await context.addCookies([
+    { name: '__Host-account', value: token, url: 'https://localhost:4321' },
+  ]);
+  await page.goto(`${local}/account`);
+  await page.getByRole('button', { name: 'Set up Face ID' }).click();
+  await expect(page.locator('.notice')).toContainText('You’re set');
+  await expect(
+    page.getByRole('button', { name: 'Remove Face ID' }),
+  ).toBeVisible();
+  // The same device is not added twice.
+  await page.getByRole('button', { name: 'Add another device' }).click();
+  await expect(page.locator('.passkey [role="status"]')).toContainText(
+    'already set up',
+  );
+
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page.locator('.notice')).toContainText('signed out');
+  const use = page.getByRole('button', { name: 'Use Face ID or fingerprint' });
+  await device.send('WebAuthn.setUserVerified', {
+    authenticatorId,
+    isUserVerified: false,
+  });
+  await use.click();
+  await expect(page.locator('.passkey [role="status"]')).toContainText(
+    'cancelled',
+  );
+  await device.send('WebAuthn.setUserVerified', {
+    authenticatorId,
+    isUserVerified: true,
+  });
+  await use.click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, Test');
+  await page.goto(`${local}/calendar`);
+  await expect(page).toHaveURL(`${local}/calendar`);
+
+  await page.goto(`${local}/account`);
+  await page.getByRole('button', { name: 'Remove Face ID' }).click();
+  await expect(page.locator('.notice')).toContainText('Removed');
+  await page.getByRole('button', { name: 'Sign out', exact: true }).click();
+  await use.click();
+  await expect(page.locator('.notice')).toContainText('emailed code instead');
+});

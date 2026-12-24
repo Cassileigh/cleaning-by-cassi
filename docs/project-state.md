@@ -4,6 +4,13 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 24 Face ID — release pending
+
+Owner request. `/account` can add and use passkeys: Face ID, fingerprint or a device PIN.
+`src/passkey-engine.ts` and `public/passkey-engine.js` are shared engines, so AlienX
+carries the same files and `@simplewebauthn/server` version without using them yet.
+Migration `0005_passkeys.sql` adds two empty tables before merge.
+
 ## December 24 home base — release pending
 
 Owner request: use the starting place the site already names. The planner now starts and
