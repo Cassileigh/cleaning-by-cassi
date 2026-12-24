@@ -4,7 +4,20 @@ Updated December 24, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 24 quote alerts — release pending
+## December 24 push alerts Apple accepts — release pending
+
+A sister project saw Apple refuse one alert with HTTP 400 while accepting another sent in
+the same second. The likely cause is the optional `Topic` header, which must be well-formed
+base64url. Quote alerts used a random one, so some could have been refused although "Send a
+test" worked. The shared engine no longer sends it and logs Apple's one-word reason for a
+refusal. Not yet confirmed with a real quote.
+
+## December 24 quote alerts — verified
+
+[PR #189](https://github.com/Cassileigh/cleaning-by-cassi/pull/189) merged as
+`e642e253e531885238f6787cc371a27d0808ea03`; Smoke, Integrity, release approval and
+`/api/release` on both hostnames passed. The owner approved the `WEB_PUSH_KEYS` secret,
+saved the same day; its private half was never displayed.
 
 Owners can turn on a push notification for new quote requests, per device, on `/account`.
 It says only that a quote arrived. Migration `0006_push.sql` (one empty table) is applied;
