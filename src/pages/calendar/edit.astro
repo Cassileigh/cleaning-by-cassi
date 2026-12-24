@@ -73,8 +73,8 @@ try {
   Astro.response.status = 503;
 }
 const repeating = !!visit && visit.repeats !== 'none';
-const offered = ({ date, time, drive, near, known }: Offer) =>
-  `${date === fields.date ? '' : `${longDay(date)}, `}${clock(time)}${known ? ` · about ${drive} min from ${near}` : ` · next to ${near}`}`;
+const offered = ({ date, time, added, near, known }: Offer) =>
+  `${date === fields.date ? '' : `${longDay(date)}, `}${clock(time)}${known ? ` · ${added > 0 ? `adds about ${added} min driving` : 'adds no driving'} · near ${near}` : ` · next to ${near}`}`;
 const invalid = (name: keyof Fields) =>
   problems.includes(name)
     ? ({
@@ -108,7 +108,7 @@ const invalid = (name: keyof Fields) =>
         {fit && (
           <section class="fit" aria-labelledby="fit-title">
             <h2 id="fit-title">
-              {fit.problems.length
+              {fit.problems.length || fit.tip
                 ? 'Let’s look at this one'
                 : fit.plan.stops.length > 1
                   ? 'That fits nicely ✨'
@@ -119,12 +119,18 @@ const invalid = (name: keyof Fields) =>
                 {problem}
               </p>
             ))}
+            {fit.tip && <p class="warn">{fit.tip}</p>}
             <p class="lead">
               {longDay(fields.date)}, {clock(fields.time)}
             </p>
             <DayPlan plan={fit.plan} />
             {[
-              { title: 'Better times that day', list: fit.sameDay },
+              {
+                title: fit.tip
+                  ? 'Less driving that day'
+                  : 'Better times that day',
+                list: fit.sameDay,
+              },
               { title: 'Days you’re already nearby', list: fit.otherDays },
             ].map(
               ({ title, list }) =>
@@ -150,9 +156,9 @@ const invalid = (name: keyof Fields) =>
               <button
                 type="submit"
                 name="do"
-                value={fit.problems.length ? 'anyway' : 'save'}
+                value={fit.problems.length || fit.tip ? 'anyway' : 'save'}
               >
-                {fit.problems.length ? 'Save it anyway' : 'Save'}
+                {fit.problems.length || fit.tip ? 'Save it anyway' : 'Save'}
               </button>
               {held && <span class="hint">Not saved yet.</span>}
             </div>

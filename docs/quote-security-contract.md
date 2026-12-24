@@ -86,9 +86,14 @@ never hold client details. Dates are Central wall-clock text, so clock changes d
 move a visit. Changing "this and later" ends the old run and starts a new one, which
 keeps past visits as they were. The form asks people not to write door or alarm codes.
 
-Saving first checks the day. An overlap, a gap shorter than the drive, two idle hours
-or a 45-minute drive holds the save, offers better times and nearby days, and still
-allows "Save it anyway". Repeats are checked 90 days ahead. Drive times are estimates
+Saving first checks the day. An overlap, a gap shorter than the drive, an idle
+hour or a 45-minute drive holds the save, offers better times and nearby days, and still
+allows "Save it anyway". The goal is less time in the car: choices
+are ranked by the driving they add to the whole day, and a workable time is also held
+when another saves 10 minutes or more, or when it means a trip for one client while
+another day is already nearby. `/calendar/day` suggests a shorter visiting order. An
+owner may save a home ZIP code (`planner`, never a street address) so trips from home
+and back count. Repeats are checked 90 days ahead. Drive times are estimates
 between ZIP code centers in `src/account/zip-places.json`, taken from the public-domain
 2025 U.S. Census ZCTA Gazetteer within 75 miles of Menasha. Client addresses are never
 sent to a map service; Directions opens Apple Maps only when someone taps it.

@@ -4,7 +4,16 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 23 private calendar — release pending
+## December 24 less driving — release pending
+
+Owner clarification: the planner exists to cut travel and time wasted in the car. Times
+are now ranked by driving added to the whole day, shorter choices hold the save, the day
+page suggests a shorter order, and a home ZIP code counts the trips from home and back.
+Idle warnings start at one hour. The owner confirmed 8 AM to 6 PM as working hours and
+approved reading an Apple calendar through a share link, which is not built yet.
+Migration `0003_planner.sql` adds one empty table before merge. Adoption: site-only.
+
+## December 23 private calendar — verified
 
 Owner request: a calendar for this site alone. Both owners can add, change, cancel and
 repeat cleanings at `/calendar`. The day plan shows estimated drives between homes and
@@ -13,8 +22,12 @@ holds badly timed visits with better suggestions. See the
 `0002_calendar.sql` adds two empty tables and is applied before merge. Reading Apple
 Calendar, customer accounts and Home Assistant are not built. The owner dropped the
 supply list idea. Adoption: site-only.
+[PR #173](https://github.com/Cassileigh/cleaning-by-cassi/pull/173) merged as
+`95e840550221e5b06f16e228175d4e11506f48cd`. Its first build timed out while Safari
+waited for a Mac; after approval one retry deployed it. Smoke and Integrity passed, both
+hosts served the revision, and signed-out calendar pages went to sign-in.
 
-## December 23 account sign-in — release pending
+## December 23 account sign-in — verified
 
 Owner request: a login built into this site, starting with the two owners, then a
 calendar, customer accounts and Home Assistant. `/account` signs in with an emailed
@@ -22,6 +35,8 @@ code and lists signed-in devices. It is linked from the footer and Quick links. 
 [sign-in chain](quote-security-contract.md#account-sign-in-chain). The production
 database exists, migration `0001_accounts.sql` is applied and the two owners are in it.
 Passkeys and customer accounts are not built. Adoption: site-only.
+PR #171 merged as `85ff2b1e7166ad83b3e6b34b1ad01effd179ecc6` and is live on both hosts
+with Smoke and Integrity passing. A real emailed sign-in awaits an owner.
 The comment on `worker.database` in the shared `cloudflare.config.ts` still says such a
 database is only read; correct it with the next paired change.
 
@@ -31,7 +46,7 @@ database is only read; correct it with the next paired change.
 settings used only by AlienX and merged as `56799e6bd2a9de6767410e6b734e1eb61995f97e`
 after five exact-head checks and 331 local Chromium tests. No page changed. On main,
 Safari repeatedly had no macOS runner (no steps ran), so that revision was not approved
-or deployed when this was written.
+or deployed; the sign-in release above includes it.
 
 ## December 23 problem and security reporting — verified
 
