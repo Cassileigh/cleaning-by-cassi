@@ -20,6 +20,8 @@ export type Stop = {
   /** Set on the visit being planned. */
   planned?: boolean;
   href?: string;
+  /** Read from the Apple calendar. */
+  apple?: boolean;
 };
 export type Leg = {
   drive: number | null;

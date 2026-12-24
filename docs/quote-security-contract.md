@@ -98,6 +98,14 @@ between ZIP code centers in `src/account/zip-places.json`, taken from the public
 2025 U.S. Census ZCTA Gazetteer within 75 miles of Menasha. Client addresses are never
 sent to a map service; Directions opens Apple Maps only when someone taps it.
 
+`/calendar/apple` connects one published iCloud calendar, for owners only. The link works
+like a password for that calendar: it stays in `apple_calendar`, is never shown again,
+logged or sent anywhere but Apple. The shared `src/calendar-feed.ts` requests only
+`pNN-caldav.icloud.com/published/…` addresses over HTTPS, checks every redirect the same
+way, and limits time and size. Only time, title and place are kept; notes and guests are
+dropped. The copy is read again when an owner opens the calendar and it is 15 minutes
+old. A failed read keeps the last good copy and says so. Nothing is written to Apple.
+
 `tests/calendar.test.mjs` and `tests/route.test.mjs` cover the rules. `tests/calendar.spec.cjs` signs in to the
 local preview's own throwaway database, never a real one.
 

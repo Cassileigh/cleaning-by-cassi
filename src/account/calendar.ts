@@ -5,6 +5,7 @@ import {
   validPhone,
   type StringRule,
 } from '../form-schema';
+import { appleVisits } from './apple';
 import {
   openSlots,
   planDay,
@@ -50,7 +51,8 @@ export type Cleaning = {
   repeats: string;
   repeats_until: string | null;
 };
-export type Visit = Cleaning & { on: string };
+/** Visits read from Apple have no record here, so they can't be opened or changed. */
+export type Visit = Cleaning & { on: string; apple?: boolean };
 export type Fields = Record<
   | 'client'
   | 'phone'
@@ -132,7 +134,8 @@ export async function listVisits(
   from: string,
   to: string,
 ): Promise<Visit[]> {
-  const [cleanings, skipped] = await Promise.all([
+  const [apple, cleanings, skipped] = await Promise.all([
+    appleVisits(db, TIME_ZONE, from, to),
     db
       .prepare(
         `SELECT ${COLUMNS} FROM cleanings WHERE starts_on <= ?2
@@ -151,16 +154,36 @@ export async function listVisits(
   const gone = new Set(
     skipped.results.map((row) => `${row.cleaning_id} ${row.visit_on}`),
   );
-  return cleanings.results
+  const own: Visit[] = cleanings.results
     .flatMap((cleaning) =>
       visitDays(cleaning, from, to).map((on) => ({ ...cleaning, on })),
     )
-    .filter(({ id, on }) => !gone.has(`${id} ${on}`))
-    .sort((a, b) =>
-      `${a.on} ${a.start_time} ${a.client}`.localeCompare(
-        `${b.on} ${b.start_time} ${b.client}`,
-      ),
-    );
+    .filter(({ id, on }) => !gone.has(`${id} ${on}`));
+  // The same visit written in both places is shown once, as the one kept here.
+  const key = (visit: { on: string; start_time: string; client: string }) =>
+    `${visit.on} ${visit.start_time} ${visit.client.toLowerCase()}`;
+  const kept = new Set(own.map(key));
+  const read = apple
+    .map(({ on, time, minutes, title, place }) => ({
+      id: 0,
+      client: title || 'Apple event',
+      phone: '',
+      address: place,
+      notes: '',
+      starts_on: on,
+      start_time: time,
+      minutes,
+      repeats: 'none',
+      repeats_until: null,
+      on,
+      apple: true,
+    }))
+    .filter((visit) => !kept.has(key(visit)));
+  return [...own, ...read].sort((a, b) =>
+    `${a.on} ${a.start_time} ${a.client}`.localeCompare(
+      `${b.on} ${b.start_time} ${b.client}`,
+    ),
+  );
 }
 
 /** One visit, only if it is really on the calendar that day. */
@@ -261,7 +284,10 @@ export const asStop = (visit: Visit): Stop => ({
   address: visit.address,
   start: toMinutes(visit.start_time),
   minutes: visit.minutes,
-  href: `/calendar/edit?id=${visit.id}&on=${visit.on}`,
+  apple: visit.apple,
+  href: visit.apple
+    ? undefined
+    : `/calendar/edit?id=${visit.id}&on=${visit.on}`,
 });
 
 export async function homeZip(db: Database) {
