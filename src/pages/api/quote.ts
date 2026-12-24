@@ -116,7 +116,21 @@ function hasInvalidSelectValue(formData: FormData) {
   );
 }
 
-export const POST: APIRoute = async ({ request }) => {
+// Best effort, after the business email holds the quote and without waiting. Loaded
+// only here, so no fault in the account code can stop or slow a quote.
+function announce(locals: App.Locals | undefined, requestId: string) {
+  try {
+    locals?.cfContext?.waitUntil(
+      import('../../account/push')
+        .then(({ announceQuote }) => announceQuote(env))
+        .catch(() => console.error('Quote alert failed.', { requestId })),
+    );
+  } catch {
+    console.error('Quote alert failed.', { requestId });
+  }
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
   const respond = createFormResponder(request, (body, id) => {
     const message = escapeHtml(
       String(body.error || 'Your request could not be sent.'),
@@ -503,6 +517,7 @@ export const POST: APIRoute = async ({ request }) => {
       requestId,
       emailId: acceptance.id,
     });
+    announce(locals, requestId);
 
     try {
       const customerResponse = await sendMail(

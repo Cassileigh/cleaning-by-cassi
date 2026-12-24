@@ -9,12 +9,15 @@ interface Props extends HTMLAttributes<'main'> {
   title: string;
   description: string;
   noindex?: boolean;
+  /** The Home Screen app this page installs; the public site's by default. */
+  manifest?: string;
 }
 
 const {
   title,
   description,
   noindex = false,
+  manifest,
   class: mainClass,
   ...attributes
 } = Astro.props;
@@ -23,7 +26,12 @@ const {
 <!doctype html>
 <html lang="en">
   <head>
-    <BaseHead title={title} description={description} noindex={noindex} />
+    <BaseHead
+      title={title}
+      description={description}
+      noindex={noindex}
+      manifest={manifest}
+    />
   </head>
   <body>
     <a tabindex="0" class="skip-link" href="#main-content">

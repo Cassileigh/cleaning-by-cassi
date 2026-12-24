@@ -41,7 +41,8 @@
         "tests/services.spec.cjs",
         "tests/shared-ui-engines.spec.cjs",
         "tests/document-metadata.spec.cjs",
-        "tests/command-palette.spec.cjs"
+        "tests/command-palette.spec.cjs",
+        "tests/push-engine.spec.cjs"
       ],
       "accessibility": [
         "tests/accessibility.spec.cjs",
@@ -66,7 +67,8 @@
         "tests/services.spec.cjs",
         "tests/shared-ui-engines.spec.cjs",
         "tests/document-metadata.spec.cjs",
-        "tests/command-palette.spec.cjs"
+        "tests/command-palette.spec.cjs",
+        "tests/push-engine.spec.cjs"
       ]
     },
     "logoSelector": ".brand-logo",
@@ -126,7 +128,8 @@
     "/site-preferences.js",
     "/status-response.js",
     "/status-dashboard.js",
-    "/command-palette.js"
+    "/command-palette.js",
+    "/push-worker.js"
   ],
   "smoke": {
     "markers": {

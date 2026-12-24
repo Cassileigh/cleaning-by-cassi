@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { database, load, origin } from './account-harness.mjs';
 import { softPasskey } from './soft-passkey.mjs';
+import { softPushBrowser, softPushKeys } from './soft-push.mjs';
 
 const MINUTE = 60_000;
 
@@ -434,4 +435,134 @@ test('asking for a challenge is rate limited, and ten passkeys is the most', asy
     await browser().post('passkey-options', {}),
     '/account?notice=busy',
   );
+});
+
+// Signed-in owners whose browsers record what arrives.
+function alerts(answer = () => 201) {
+  const arrived = [];
+  const app = site({
+    push: async (url, init) => {
+      arrived.push({ url, init });
+      return new Response(null, { status: answer(url) });
+    },
+  });
+  app.env.WEB_PUSH_KEYS = softPushKeys();
+  return { ...app, arrived };
+}
+
+test('a quote alert reaches every owner device and never holds a detail', async () => {
+  const app = alerts();
+  const push = load('src/account/push.ts', app.state);
+  const phone = await app.signIn();
+  const device = softPushBrowser();
+  const saved = { subscription: device.json };
+  assert.deepEqual(await phone.post('push-save', saved), { ok: true });
+  assert.deepEqual(await phone.post('push-save', saved), { ok: true });
+  assert.equal(app.count('push_devices'), 1);
+  assert.deepEqual(
+    await phone.post('push-test', { endpoint: device.endpoint }),
+    { sent: 1 },
+  );
+  assert.equal(await push.announceQuote(app.env), 1);
+  const alert = device.read(app.arrived.at(-1).init.body);
+  assert.match(alert.tag, /^quote-/);
+  assert.deepEqual(
+    { ...alert, tag: '' },
+    {
+      title: 'New quote request',
+      body: 'Someone just asked for a quote. The details are in your email.',
+      url: '/calendar',
+      tag: '',
+    },
+  );
+  // Nothing is sent without the keys, or to someone switched off or not an owner.
+  assert.equal(await push.announceQuote({ ...app.env, WEB_PUSH_KEYS: '' }), 0);
+  assert.equal(await push.announceQuote({}), 0);
+  app.db.sqlite.exec("UPDATE people SET role = 'customer' WHERE id = 1");
+  assert.equal(await push.announceQuote(app.env), 0);
+  app.db.sqlite.exec(
+    "UPDATE people SET role = 'owner', active = 0 WHERE id = 1",
+  );
+  assert.equal(await push.announceQuote(app.env), 0);
+});
+
+test('signing a device out stops its alerts, but a sign-in running out does not', async () => {
+  const app = alerts();
+  const push = load('src/account/push.ts', app.state);
+  const phone = await app.signIn();
+  const laptop = await app.signIn('Mozilla/5.0 (Macintosh) Chrome/140');
+  const tablet = await app.signIn('Mozilla/5.0 (iPad) Safari/604.1');
+  for (const browser of [phone, laptop, tablet])
+    await browser.post('push-save', { subscription: softPushBrowser().json });
+  assert.equal(app.count('push_devices'), 3);
+  await tablet.post('sign-out');
+  assert.equal(app.count('push_devices'), 2);
+  await phone.post('devices', { device: 'all' });
+  assert.equal(app.count('push_devices'), 1);
+  app.state.now += 31 * 24 * 60 * MINUTE;
+  await app.signIn('Mozilla/5.0 (Windows NT 10.0) Edg/140');
+  assert.equal(app.count('sessions'), 1);
+  assert.equal(await push.announceQuote(app.env), 1);
+});
+
+test('a device belongs to its person, and dropped ones are forgotten', async () => {
+  let status = 201;
+  const app = alerts(() => status);
+  const phone = await app.signIn();
+  const device = softPushBrowser();
+  await phone.post('push-save', { subscription: device.json });
+  const two = app.browser();
+  await two.post('start', { email: 'two@example.com' });
+  await two.post('code', { code: app.code() });
+  const { endpoint } = device;
+  assert.deepEqual(await two.post('push-test', { endpoint }), { sent: 0 });
+  await two.post('push-remove', { endpoint });
+  assert.equal(
+    await two.post('push-forget', { id: '1' }),
+    '/account?notice=push-off',
+  );
+  assert.equal(app.count('push_devices'), 1);
+  status = 500;
+  assert.deepEqual(await phone.post('push-test', { endpoint }), { sent: 0 });
+  assert.equal(app.count('push_devices'), 1);
+  status = 410;
+  assert.deepEqual(await phone.post('push-test', { endpoint }), { sent: 0 });
+  assert.equal(app.count('push_devices'), 0);
+  for (let made = 0; made < 12; made++)
+    await phone.post('push-save', { subscription: softPushBrowser().json });
+  assert.equal(app.count('push_devices'), 10);
+});
+
+test('alerts need a signed-in owner, this site and a real push service', async () => {
+  const app = alerts();
+  const subscription = softPushBrowser().json;
+  const stranger = app.browser();
+  const phone = await app.signIn();
+  for (const action of ['push-save', 'push-remove', 'push-test', 'push-forget'])
+    assert.equal(
+      await stranger.post(action, { subscription, id: '1' }),
+      '/account?notice=expired',
+    );
+  assert.equal(
+    await phone.post(
+      'push-save',
+      { subscription },
+      { Origin: 'https://a.test' },
+    ),
+    403,
+  );
+  assert.equal(
+    await phone.post('push-save', {
+      subscription: softPushBrowser('https://a.test/x').json,
+    }),
+    '/account?notice=invalid',
+  );
+  app.db.sqlite.exec("UPDATE people SET role = 'customer' WHERE id = 1");
+  assert.equal(
+    await phone.post('push-save', { subscription }),
+    '/account?notice=expired',
+  );
+  assert.equal(app.count('push_devices'), 0);
+  app.env.QUOTE_RATE_LIMITER = { limit: async () => ({ success: false }) };
+  assert.equal(await phone.post('push-test'), '/account?notice=busy');
 });

@@ -9,6 +9,8 @@ import {
   type AccountBindings,
 } from '../../account/actions';
 import { listPasskeys, type SavedPasskey } from '../../account/passkeys';
+import { listPushDevices, type PushDevice } from '../../account/push';
+import { publicPushKey } from '../../web-push-engine';
 import {
   CODE_MINUTES,
   findSession,
@@ -38,6 +40,7 @@ const notices: Record<string, string> = {
   'passkey-not-added': 'That wasn’t set up. Please try again.',
   'passkey-removed':
     'Removed. You can delete it from your phone’s saved passwords too.',
+  'push-off': 'Notifications are off there.',
 };
 const key = Astro.url.searchParams.get('notice') ?? '';
 
@@ -45,14 +48,16 @@ const session = readCookie(Astro.request, SESSION_COOKIE);
 let person: Person | null = null;
 let devices: Device[] = [];
 let passkeys: SavedPasskey[] = [];
+let alerts: PushDevice[] = [];
 let failed = false;
 try {
   if (bindings.ACCOUNTS && session) {
     person = await findSession(bindings.ACCOUNTS, session);
     if (person)
-      [devices, passkeys] = await Promise.all([
+      [devices, passkeys, alerts] = await Promise.all([
         listDevices(bindings.ACCOUNTS, person.id, session),
         listPasskeys(bindings.ACCOUNTS, person.id),
+        listPushDevices(bindings.ACCOUNTS, person.id, session),
       ]);
   }
 } catch {
@@ -60,6 +65,9 @@ try {
   person = null;
   failed = true;
 }
+const pushKey =
+  person?.role === 'owner' ? publicPushKey(bindings.WEB_PUSH_KEYS) : null;
+const otherAlerts = alerts.filter(({ current }) => !current);
 const waiting =
   !person && !failed && isToken(readCookie(Astro.request, CODE_COOKIE));
 const notice = failed
@@ -78,6 +86,7 @@ const seen = new Intl.DateTimeFormat('en-US', {
   title="Your Account | Cleaning by Cassi"
   description="Sign in to your Cleaning by Cassi account."
   noindex
+  manifest={person?.role === 'owner' ? '/team.webmanifest' : undefined}
 >
   <div class="account">
     <h1>
@@ -95,6 +104,65 @@ const seen = new Intl.DateTimeFormat('en-US', {
           <a class="open" href="/calendar">
             Open the calendar
           </a>
+        )}
+        {pushKey && (
+          <section
+            data-push={JSON.stringify({
+              key: pushKey,
+              worker: '/push-worker.js',
+              save: '/account/push-save',
+              remove: '/account/push-remove',
+              test: '/account/push-test',
+            })}
+          >
+            <h2>Quote alerts</h2>
+            <p class="lead">
+              Get a notification the moment someone asks for a quote. It never
+              shows their details, and the email still comes too.
+            </p>
+            <div class="actions">
+              <button type="button" data-push-on hidden>
+                Turn on for this device
+              </button>
+              <button class="quiet" type="button" data-push-test hidden>
+                Send a test
+              </button>
+              <button class="quiet" type="button" data-push-off hidden>
+                Turn off
+              </button>
+            </div>
+            <div data-push-install hidden>
+              <p>On iPhone and iPad, alerts come from a Home Screen app:</p>
+              <ol class="steps">
+                <li>Tap Share, then Add to Home Screen.</li>
+                <li>Open it from your Home Screen and sign in.</li>
+                <li>Tap Turn on for this device, then Allow.</li>
+              </ol>
+            </div>
+            <p role="status" />
+            {otherAlerts.length > 0 && (
+              <ul aria-label="Other devices with alerts on">
+                {otherAlerts.map((alert) => (
+                  <li>
+                    <div>
+                      <strong>{alert.device}</strong>
+                      <small>Alerts are on</small>
+                    </div>
+                    <form method="post" action="/account/push-forget">
+                      <input type="hidden" name="id" value={alert.id} />
+                      <button
+                        class="quiet"
+                        type="submit"
+                        aria-label={`Turn off alerts on ${alert.device}`}
+                      >
+                        Turn off
+                      </button>
+                    </form>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         )}
         <h2>Face ID and fingerprint</h2>
         <p class="lead">
@@ -278,6 +346,7 @@ const seen = new Intl.DateTimeFormat('en-US', {
     )}
   </div>
   {!waiting && <script is:inline src="/passkey-engine.js"></script>}
+  {pushKey && <script is:inline src="/push-engine.js"></script>}
   {!person && !waiting && (
     <Fragment>
       <script is:inline src="/turnstile-engine.js"></script>
@@ -397,6 +466,33 @@ const seen = new Intl.DateTimeFormat('en-US', {
     font-weight: 600;
   }
   .passkey [role='status']:empty {
+    display: none;
+  }
+  .steps {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1rem 0 0;
+    padding-left: 1.25rem;
+  }
+  .steps li {
+    display: list-item;
+    padding: 0;
+    border: 0;
+  }
+  [data-push] [role='status'] {
+    margin: 0.9rem 0 0;
+    font-weight: 600;
+  }
+  [data-push] [role='status']:empty {
+    display: none;
+  }
+  [data-push] ul {
+    margin-top: 1rem;
+  }
+  [data-push][data-state='unavailable'] .actions {
+    display: none;
+  }
+  [hidden] {
     display: none;
   }
   ul {

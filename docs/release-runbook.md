@@ -293,3 +293,10 @@ D1 database `cleaning-by-cassi` in the Cleaning account, bound as `ACCOUNTS` thr
 `migrations/`. Apply a new one to production before merging code that needs it, and
 take a D1 Time Travel bookmark first. Never put a person's row in a migration, and
 never read or change rows without the owner's request.
+
+## Quote alert keys
+
+The Worker secret `WEB_PUSH_KEYS` is one P-256 pair as base64url,
+`<65-byte public key>.<32-byte private scalar>`. Make it where it is saved and never print
+it. Replacing it stops alerts on every device until each owner next opens `/account`,
+where the page signs up again by itself. Removing it hides the section and stops sending.

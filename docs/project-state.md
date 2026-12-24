@@ -4,7 +4,24 @@ Updated December 24, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 24 Quick links answers questions — release pending
+## December 24 quote alerts — release pending
+
+Owners can turn on a push notification for new quote requests, per device, on `/account`.
+It says only that a quote arrived. Migration `0006_push.sql` (one empty table) is applied;
+Time Travel bookmark before it:
+`0000000e-00000000-0000514b-6db44b856da1f002d6077e6c1f9528df`. The section stays hidden
+until the `WEB_PUSH_KEYS` secret exists. The account and calendar pages now install as
+"Cassi Calendar", which iPhone needs for notifications. Not yet tried on a real phone.
+Customer accounts wait for the owner's go-ahead. Adoption: the push engine, browser
+script, worker and their tests are shared; records, wording and keys are site-only.
+
+## December 24 Quick links answers questions — verified
+
+[PR #186](https://github.com/Cassileigh/cleaning-by-cassi/pull/186) merged as
+`989abb68a6bdb0669427fb9cb37169e19af9981e`. The first Workers Build stopped waiting for
+Safari, so its log was read and it was retried once after approval. Both hosts then served
+the revision, and Smoke and Integrity passed. Seven customer questions were tried live at
+desktop and phone sizes: six found the right page and "are you insured" pointed to Cassi.
 
 Checking the live menu found that "how much does it cost" returned nothing, because every
 typed word had to match. The shared search now skips words that only shape a question, and
