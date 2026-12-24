@@ -1,0 +1,219 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  appleState,
+  changeApple,
+  type AppleChange,
+  type AppleState,
+} from '../../account/apple';
+import { TIME_ZONE } from '../../account/calendar';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return Astro.redirect('/account', 303);
+
+let state: AppleState | null = null;
+let change: AppleChange | null = null;
+let failed = false;
+try {
+  const db = bindings.ACCOUNTS!;
+  if (Astro.request.method === 'POST') {
+    change = await changeApple(db, Astro.request, TIME_ZONE);
+    if (typeof change === 'number')
+      return new Response('This form could not be accepted.', {
+        status: change,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (change === 'connected' || change === 'disconnected')
+      return Astro.redirect('/calendar/apple', 303);
+    Astro.response.status = change === 'link' ? 400 : 502;
+  }
+  state = await appleState(db);
+} catch {
+  console.error('Apple calendar settings failed.');
+  failed = true;
+  Astro.response.status = 503;
+}
+const when = (time: number) =>
+  new Intl.DateTimeFormat('en-US', {
+    timeZone: TIME_ZONE,
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(time);
+const problem = failed
+  ? 'This can’t be opened right now. Please try again soon.'
+  : change === 'link'
+    ? 'That isn’t an iCloud calendar link. It should start with webcal:// and mention icloud.com.'
+    : change === 'unreachable'
+      ? 'Apple didn’t answer with a calendar. Check that Public Calendar is still on, then copy the link again.'
+      : '';
+---
+
+<PageLayout
+  title="Apple Calendar | Cleaning by Cassi"
+  description="Connect an Apple calendar to the private Cleaning by Cassi calendar."
+  noindex
+>
+  <div class="page">
+    <h1>Apple calendar</h1>
+    <p class="lead">
+      Cleanings you add on your iPhone show up here and count toward the day’s
+      driving. This site only reads them, so change them on your iPhone.
+    </p>
+    {problem && (
+      <p class="notice" id="link-problem" role="alert">
+        {problem}
+      </p>
+    )}
+    {state && (
+      <section aria-labelledby="connected">
+        <h2 id="connected">Connected ✨</h2>
+        <p>
+          {state.visits} {state.visits === 1 ? 'visit' : 'visits'} from about
+          the last three months and the year ahead. Last read{' '}
+          {when(state.readAt)}.
+        </p>
+        {state.failing && (
+          <p class="notice">
+            The latest try didn’t work, so you’re seeing the last good copy. It
+            keeps trying whenever the calendar is opened.
+          </p>
+        )}
+        {state.skipped > 0 && (
+          <p>
+            {state.skipped} all-day or very long{' '}
+            {state.skipped === 1 ? 'event isn’t' : 'events aren’t'} shown,
+            because a day’s route needs start and end times.
+          </p>
+        )}
+        {state.unclear > 0 && (
+          <p>
+            {state.unclear} {state.unclear === 1 ? 'event has' : 'events have'}{' '}
+            an unusual repeat, so only the first visit is counted.
+          </p>
+        )}
+        <form method="post">
+          <button class="quiet" type="submit" name="do" value="disconnect">
+            Disconnect
+          </button>
+        </form>
+      </section>
+    )}
+    {!failed && (
+      <section aria-labelledby="connect">
+        <h2 id="connect">
+          {state ? 'Use a different calendar' : 'Connect it'}
+        </h2>
+        <ol>
+          <li>
+            In the iPhone Calendar app, tap <strong>Calendars</strong> and make
+            a new iCloud calendar with only cleanings on it.
+          </li>
+          <li>
+            Tap the <strong>ⓘ</strong> next to it, turn on{' '}
+            <strong>Public Calendar</strong>, then tap{' '}
+            <strong>Share Link</strong> and copy it.
+          </li>
+          <li>Paste it below. Put a ZIP code in each event’s location.</li>
+        </ol>
+        <p class="hint" id="link-hint">
+          Anyone who has the link can read that calendar, so don’t send it to
+          anyone. Leave out door and alarm codes. Once saved, the link is never
+          shown again here. To cancel it, turn Public Calendar off.
+        </p>
+        <form method="post">
+          <label for="link">Calendar link</label>
+          <input
+            id="link"
+            name="link"
+            maxlength="1000"
+            autocomplete="off"
+            autocapitalize="none"
+            spellcheck="false"
+            required
+            aria-describedby={problem ? 'link-problem link-hint' : 'link-hint'}
+            aria-invalid={problem ? 'true' : undefined}
+          />
+          <button type="submit">Connect</button>
+        </form>
+      </section>
+    )}
+    <p>
+      <a class="back" href="/calendar">
+        ← Back to the calendar
+      </a>
+    </p>
+  </div>
+</PageLayout>
+
+<style>
+  .page {
+    max-width: 38rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    margin: 1.75rem 0 0.5rem;
+    font-size: 1.5rem;
+  }
+  li {
+    margin-bottom: 0.5rem;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  label {
+    display: block;
+    margin-bottom: 0.35rem;
+    font-weight: 600;
+  }
+  input {
+    width: 100%;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: inherit;
+  }
+  button {
+    min-height: 48px;
+    margin-top: 0.9rem;
+    padding: 0 1.5rem;
+    border: 1px solid #6f14d9;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  button.quiet {
+    border-color: var(--accent);
+    background: none;
+    color: var(--accent);
+  }
+  .back {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+</style>

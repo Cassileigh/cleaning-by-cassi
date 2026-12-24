@@ -66,6 +66,7 @@ export function load(entry, overrides = {}) {
     URL,
     URLSearchParams,
     TextEncoder,
+    TextDecoder,
     AbortSignal,
     crypto,
     Date: Clock,
@@ -73,6 +74,8 @@ export function load(entry, overrides = {}) {
     fetch: async (url, init) => {
       if (String(url).includes('siteverify'))
         return Response.json(state.challenge);
+      if (state.feed && new URL(url).hostname === 'p52-caldav.icloud.com')
+        return state.feed(url);
       assert.equal(url, 'https://api.resend.com/emails');
       state.mail.push(JSON.parse(init.body));
       return Response.json({ id: 'accepted' }, { status: state.mailStatus });

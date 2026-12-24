@@ -9,7 +9,7 @@ const root = join(__dirname, '..');
 const token = 'c'.repeat(64);
 
 // Fills only the local preview's own throwaway database, never a real one.
-function seed() {
+function open() {
   const folder = join(
     root,
     '.cloudflare/state/v3/d1/miniflare-D1DatabaseObject',
@@ -19,8 +19,13 @@ function seed() {
   );
   const db = new DatabaseSync(join(folder, file));
   db.exec('PRAGMA busy_timeout = 5000');
+  return db;
+}
+function seed() {
+  const db = open();
   for (const table of [
     'planner',
+    'apple_calendar',
     'skipped_visits',
     'cleanings',
     'sessions',
@@ -49,6 +54,26 @@ function seed() {
   );
   db.close();
 }
+function connectApple() {
+  const db = open();
+  const now = Date.now() + 3_600_000;
+  db.prepare(
+    "INSERT INTO apple_calendar VALUES (1, 'secret-token', ?, 1, 1, ?, ?)",
+  ).run(
+    JSON.stringify([
+      {
+        on: '2027-03-04',
+        time: '14:00',
+        minutes: 60,
+        title: 'Phone Home',
+        place: '4 Test St, 54911',
+      },
+    ]),
+    now,
+    now,
+  );
+  db.close();
+}
 const violations = (page) =>
   page.evaluate(async () =>
     (await axe.run()).violations.map(({ id, nodes }) => [
@@ -74,6 +99,7 @@ test('the calendar is closed to anyone who is not signed in', async ({
   for (const path of [
     '/calendar',
     '/calendar/day',
+    '/calendar/apple',
     '/calendar/edit',
     '/calendar/edit?id=1',
   ]) {
@@ -193,6 +219,26 @@ test('home and a shorter order show on the day page', async ({ page }) => {
   await expect(page.getByText('Back home about')).toBeVisible();
 });
 
+test('an Apple calendar shows up beside her own visits', async ({ page }) => {
+  await page
+    .context()
+    .addCookies([
+      { name: '__Host-account', value: token, url: 'https://127.0.0.1:4321' },
+    ]);
+  await page.goto(`${origin}/calendar/apple`);
+  await page.getByLabel('Calendar link').fill('https://example.com/a.ics');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('isn’t an iCloud');
+  // No test ever asks Apple for anything, so the copy is put in place directly.
+  connectApple();
+  await page.goto(`${origin}/calendar/apple`);
+  await expect(page.getByText('Connected')).toBeVisible();
+  expect(await page.content()).not.toContain('secret-token');
+  await page.goto(`${origin}/calendar/day?on=2027-03-04`);
+  await expect(page.locator('.stop')).toHaveCount(3);
+  await expect(page.locator('.stop').last()).toContainText('Apple');
+});
+
 for (const colorScheme of ['light', 'dark'])
   for (const width of [320, 1280])
     test(`calendar pages are clear at ${width}px in ${colorScheme}`, async ({
@@ -214,6 +260,10 @@ for (const colorScheme of ['light', 'dark'])
       expect(await fits(page)).toBe(true);
       await page.goto(`${origin}/calendar/day?on=2027-03-11`);
       await expect(page.locator('.stop')).toHaveCount(3);
+      expect(await violations(page)).toEqual([]);
+      expect(await fits(page)).toBe(true);
+      await page.goto(`${origin}/calendar/apple`);
+      await expect(page.getByText('Connected')).toBeVisible();
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
       // Held on purpose, so the planning panel itself is checked too.

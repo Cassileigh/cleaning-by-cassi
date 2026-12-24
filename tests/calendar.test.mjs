@@ -5,6 +5,7 @@ import { database, load, origin } from './account-harness.mjs';
 const app = load('src/account/calendar.ts', {
   now: Date.parse('2027-01-04T18:00:00Z'),
 });
+const apple = load('src/account/apple.ts');
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const days = (starts_on, repeats, from, to, repeats_until = null) =>
   plain(app.visitDays({ starts_on, repeats, repeats_until }, from, to));
@@ -36,7 +37,7 @@ function calendar() {
   };
   const add = (fields) => send({ do: 'anyway', ...base, ...fields });
   const list = async (from = '2027-01-01', to = '2027-02-28') =>
-    (await app.listVisits(db, from, to)).map(
+    plain(await app.listVisits(db, from, to)).map(
       ({ on, start_time, client }) => `${on} ${start_time} ${client}`,
     );
   const visit = async (on) => {
@@ -343,4 +344,75 @@ test('home is kept as a known ZIP code only, and counts toward suggestions', asy
   assert.match(fit.tip, /saves about .* of driving/);
   assert.equal(await save(''), 'saved');
   assert.equal(await app.homeZip(db), '');
+});
+
+test('Apple visits join the day, survive a bad read, and are never shown twice', async () => {
+  const { db, add, list, send } = calendar();
+  const link = 'webcal://p52-caldav.icloud.com/published/2/secret';
+  const event = (uid, title, start) =>
+    `BEGIN:VEVENT\r\nUID:${uid}\r\nSUMMARY:${title}\r\nLOCATION:x 54911\r\nDTSTART;TZID=America/Chicago:${start}\r\nDURATION:PT2H\r\nEND:VEVENT\r\n`;
+  const feed = (...events) =>
+    `BEGIN:VCALENDAR\r\n${events.join('')}END:VCALENDAR`;
+  let asked = 0;
+  let body = feed(
+    event(1, 'Phone Home', '20270105T130000'),
+    event(2, 'test home', '20270105T090000'),
+  );
+  app.state.feed = () => {
+    asked += 1;
+    return new Response(body ?? '', { status: body ? 200 : 500 });
+  };
+  const start = app.state.now;
+  const change = (fields, sentFrom = origin) =>
+    apple.changeApple(
+      db,
+      new Request(`${origin}/calendar/apple`, {
+        method: 'POST',
+        body: new URLSearchParams(fields),
+        headers: { Origin: sentFrom },
+      }),
+      'America/Chicago',
+      app.state.now,
+    );
+  apple.state.feed = app.state.feed;
+  await add({});
+  assert.equal(await change({ link }, 'https://example.com'), 403);
+  assert.equal(await change({ link: 'https://example.com/a' }), 'link');
+  assert.equal(asked, 0);
+  assert.equal(await change({ link }), 'connected');
+  assert.deepEqual(await list(), [
+    '2027-01-05 09:00 Test Home',
+    '2027-01-05 13:00 Phone Home',
+  ]);
+  assert.equal(asked, 1);
+  // Its visits count when a new one is planned, and can't be opened as records.
+  const { fit } = plain(
+    await send({
+      ...plain(app.emptyFields('2027-01-05')),
+      do: 'save',
+      client: 'New',
+      time: '14:00',
+    }),
+  );
+  assert.match(fit.problems.join(' '), /Phone Home and New overlap/);
+  assert.equal(await app.findVisit(db, '0', '2027-01-05'), null);
+
+  body = null;
+  app.state.now = start + 16 * 60_000;
+  assert.equal((await list()).length, 2);
+  assert.equal((await apple.appleState(db)).failing, true);
+  await list();
+  assert.equal(asked, 2);
+  body = feed(event(1, 'Phone Home', '20270106T130000'));
+  app.state.now = start + 22 * 60_000;
+  assert.equal((await list())[1], '2027-01-06 13:00 Phone Home');
+  assert.equal((await apple.appleState(db)).failing, false);
+  assert.doesNotMatch(
+    JSON.stringify([app.state.logs, apple.state.logs]),
+    /secret/,
+  );
+
+  assert.equal(await change({ do: 'disconnect' }), 'disconnected');
+  assert.equal((await list()).length, 1);
+  app.state.now = start;
 });

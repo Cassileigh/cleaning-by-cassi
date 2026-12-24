@@ -63,6 +63,7 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
               </span>
             </div>
             {stop.planned && <em>This visit</em>}
+            {stop.apple && <em>Apple</em>}
           </div>
           {next && (
             <div class:list={['road', next.problem]}>

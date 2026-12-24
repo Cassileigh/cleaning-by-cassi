@@ -891,6 +891,23 @@
     "tests/route.test.mjs": {
       "kind": "site-test",
       "reason": "Independent acceptance fixtures for this site’s routes, schemas, rendered controls and identity. Shared engine suites are additionally byte checked."
+    },
+    "src/calendar-feed.ts": {
+      "kind": "shared",
+      "reason": "Byte-identical reader for a published iCloud calendar; only Apple hosts are requested."
+    },
+    "tests/calendar-feed.test.mjs": {
+      "kind": "shared",
+      "reason": "Byte-identical tests for the published calendar reader."
+    },
+    "src/account/apple.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only storage for the owners' published Apple calendar; requests and parsing use the shared reader.",
+      "engines": ["readFeed", "parseFeed", "feedAddress", "parseFormRequest"]
+    },
+    "src/pages/calendar/apple.astro": {
+      "kind": "site-template",
+      "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
     }
   }
 }

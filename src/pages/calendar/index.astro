@@ -15,6 +15,7 @@ import {
   weekday,
   type Visit,
 } from '../../account/calendar';
+import { appleState, type AppleState } from '../../account/apple';
 import { planDay } from '../../account/route';
 
 export const prerender = false;
@@ -32,9 +33,11 @@ const from = addDays(first, -weekday(first));
 const to = addDays(last, 6 - weekday(last));
 
 let visits: Visit[] = [];
+let apple: AppleState | null = null;
 let failed = false;
 try {
   visits = await listVisits(bindings.ACCOUNTS!, from, to);
+  apple = await appleState(bindings.ACCOUNTS!);
 } catch {
   console.error('Calendar could not be read.');
   failed = true;
@@ -67,7 +70,8 @@ const described = (day: string) => {
   const count = byDay.get(day)?.length ?? 0;
   return `${count ? `, ${count} cleaning${count === 1 ? '' : 's'}` : ''}${uneasy.has(day) ? ', needs a look' : ''}`;
 };
-const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
+const visitLink = ({ id, on, apple }: Visit) =>
+  apple ? `/calendar/day?on=${on}` : `/calendar/edit?id=${id}&on=${on}`;
 ---
 
 <PageLayout
@@ -132,8 +136,12 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
                 </a>
               )}
               {(byDay.get(day) ?? []).map((visit) => (
-                <a class="visit" href={visitLink(visit)}>
+                <a
+                  class:list={['visit', { apple: visit.apple }]}
+                  href={visitLink(visit)}
+                >
                   <span>{clock(visit.start_time)}</span> {visit.client}
+                  {visit.apple && <span class="sr-only">, from Apple</span>}
                 </a>
               ))}
             </td>
@@ -159,6 +167,7 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
                 <span>
                   {clock(visit.start_time)} –{' '}
                   {clock(visit.start_time, visit.minutes)}
+                  {visit.apple && ' · Apple'}
                 </span>
               </a>
             </li>
@@ -169,6 +178,10 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
     {!agenda.length && !failed && <p>Nothing booked this month yet.</p>}
   </section>
   <p class="foot">
+    <a href="/calendar/apple">Apple calendar</a>
+    {apple?.failing && (
+      <span>Couldn’t be read just now; showing the last copy.</span>
+    )}
     <a href="/account">Your account</a>
   </p>
 </PageLayout>
@@ -261,6 +274,10 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
     line-height: 1.3;
     overflow-wrap: anywhere;
   }
+  .visit.apple {
+    border-left-style: dashed;
+    border-left-color: var(--accent);
+  }
   .visit span {
     display: block;
     font-weight: 400;
@@ -284,6 +301,10 @@ const visitLink = ({ id, on }: Visit) => `/calendar/edit?id=${id}&on=${on}`;
     display: none;
   }
   .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.25rem 1.5rem;
     margin: 1.5rem 0 0;
   }
   @media (max-width: 760px) {

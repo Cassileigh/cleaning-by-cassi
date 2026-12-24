@@ -83,8 +83,8 @@ const shorter = shorterDay(plan, home);
         <ol>
           {shorter.stops.map((stop) => (
             <li>
-              <a href={stop.href}>{stop.client}</a> at{' '}
-              {clock(toTime(stop.start))}
+              {stop.href ? <a href={stop.href}>{stop.client}</a> : stop.client}{' '}
+              at {clock(toTime(stop.start))}
             </li>
           ))}
         </ol>

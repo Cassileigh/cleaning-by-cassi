@@ -19,7 +19,8 @@
     "/account",
     "/calendar",
     "/calendar/edit",
-    "/calendar/day"
+    "/calendar/day",
+    "/calendar/apple"
   ],
   "browser": {
     "themeKey": null,

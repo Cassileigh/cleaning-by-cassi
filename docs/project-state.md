@@ -4,13 +4,23 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 24 Apple calendar — release pending
+
+Owner approved reading an Apple calendar through a share link. `/calendar/apple` connects
+one published iCloud calendar and its visits join the month, day plan and suggestions,
+read-only. See the [contract](quote-security-contract.md#private-calendar). Migration
+`0004_apple_calendar.sql` adds one empty table before merge. Adoption: the reader
+`src/calendar-feed.ts`, its test and a corrected `cloudflare.config.ts` comment are shared
+with a linked AlienX change; the page and storage are site-only. No real Apple calendar
+has been read yet; that needs an owner's link.
+
 ## December 24 less driving — release pending
 
 Owner clarification: the planner exists to cut travel and time wasted in the car. Times
 are now ranked by driving added to the whole day, shorter choices hold the save, the day
 page suggests a shorter order, and a home ZIP code counts the trips from home and back.
 Idle warnings start at one hour. The owner confirmed 8 AM to 6 PM as working hours and
-approved reading an Apple calendar through a share link, which is not built yet.
+approved reading an Apple calendar through a share link.
 Migration `0003_planner.sql` adds one empty table before merge. Adoption: site-only.
 
 ## December 23 private calendar — verified
@@ -37,8 +47,6 @@ database exists, migration `0001_accounts.sql` is applied and the two owners are
 Passkeys and customer accounts are not built. Adoption: site-only.
 PR #171 merged as `85ff2b1e7166ad83b3e6b34b1ad01effd179ecc6` and is live on both hosts
 with Smoke and Integrity passing. A real emailed sign-in awaits an owner.
-The comment on `worker.database` in the shared `cloudflare.config.ts` still says such a
-database is only read; correct it with the next paired change.
 
 ## December 23 shared connection setting — merged, not separately released
 
