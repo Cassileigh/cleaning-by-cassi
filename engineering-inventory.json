@@ -205,7 +205,10 @@
     "public/quote-form.js": {
       "kind": "adapter",
       "reason": "Quote fields, challenge action, response/error copy, FormData encoder and form/receipt selectors for shared client engines.",
-      "engines": ["createSiteFormClient", "createSiteTurnstile"]
+      "engines": [
+        "createSiteFormClient",
+        "createSiteTurnstile"
+      ]
     },
     "public/robots.txt": {
       "kind": "site-asset",
@@ -246,7 +249,10 @@
     "scripts/compare-reference-history.mjs": {
       "kind": "adapter",
       "reason": "Site repository, output filename and documentation links passed to common read-only history inventory/CLI.",
-      "engines": ["reference-history.mjs", "runInventoryCli"]
+      "engines": [
+        "reference-history.mjs",
+        "runInventoryCli"
+      ]
     },
     "scripts/engineering-inventory.mjs": {
       "kind": "shared",
@@ -439,7 +445,9 @@
     "src/middleware.ts": {
       "kind": "adapter",
       "reason": "Endpoint identity, public errors and explicit transport/binding policy passed to the shared middleware engine.",
-      "engines": ["createFormRequestMiddleware"]
+      "engines": [
+        "createFormRequestMiddleware"
+      ]
     },
     "src/navigation-link.ts": {
       "kind": "shared",
@@ -811,7 +819,9 @@
     "src/pages/account/[action].ts": {
       "kind": "adapter",
       "reason": "Binds account form posts to the Worker environment; all decisions live in the account handler.",
-      "engines": ["handleAccountAction"]
+      "engines": [
+        "handleAccountAction"
+      ]
     },
     "src/account/actions.ts": {
       "kind": "adapter",
@@ -826,12 +836,16 @@
     "src/account/store.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only account records in this site's own database; digests use the shared engine. Never shared with AlienX.",
-      "engines": ["contentDigest"]
+      "engines": [
+        "contentDigest"
+      ]
     },
     "public/sign-in.js": {
       "kind": "adapter",
       "reason": "Sign-in challenge action, copy and button state for the shared Turnstile client engine.",
-      "engines": ["createSiteTurnstile"]
+      "engines": [
+        "createSiteTurnstile"
+      ]
     },
     "tests/sign-in.test.mjs": {
       "kind": "site-test",
@@ -882,7 +896,9 @@
     "src/account/route.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only travel rules over committed ZIP centers; no request leaves the site.",
-      "engines": ["zip-places.json"]
+      "engines": [
+        "zip-places.json"
+      ]
     },
     "src/account/zip-places.json": {
       "kind": "site-config",
@@ -903,7 +919,12 @@
     "src/account/apple.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only storage for the owners' published Apple calendar; requests and parsing use the shared reader.",
-      "engines": ["readFeed", "parseFeed", "feedAddress", "parseFormRequest"]
+      "engines": [
+        "readFeed",
+        "parseFeed",
+        "feedAddress",
+        "parseFormRequest"
+      ]
     },
     "src/pages/calendar/apple.astro": {
       "kind": "site-template",
@@ -917,9 +938,21 @@
       "kind": "shared",
       "reason": "Byte-identical browser side of passkey forms."
     },
+    "public/point-field.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "public/tile-shuffle.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
     "tests/passkey-engine.test.mjs": {
       "kind": "shared",
       "reason": "Byte-identical tests for the passkey engine."
+    },
+    "tests/point-field.test.mjs": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
     "tests/soft-passkey.mjs": {
       "kind": "shared",

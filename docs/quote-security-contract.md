@@ -236,6 +236,21 @@ elements inactive. It re-evaluates on media, preference, resize and Astro page
 loads, disconnects before swaps and binds once per selector. A site that does not
 include it is unaffected.
 
+## Shared point field
+
+`public/point-field.js` draws a picture out of up to 50,000 moving points with WebGL 2
+transform feedback. A site file passes named shapes to `bindPointField`; the page puts
+`data-point-field` JSON on one canvas: shape names, view numbers for wide and narrow
+screens, a breakpoint, the motion attribute/event, and either `track` (chapters whose
+scroll position moves between shapes) or `follow` (a form field whose value picks one).
+Shapes are sampled in short slices from a seed, so a still picture made from the same
+shape matches. The page must supply those stills: the scene does not run when motion is
+off, data saving is on, WebGL 2 is missing or drawn in software, or the context is lost.
+`data-state="live"` on the canvas marks when it does. It starts after load, pauses
+off-screen and in hidden tabs, draws fewer points on slow devices and ends before swaps.
+Elements marked `data-point-stat` receive the device's own numbers; nothing is stored or
+sent. `public/tile-shuffle.js` reorders a group of tiles with a view transition.
+
 ## Shared particle field
 
 `public/particle-field.js` fills containers with decorative particles. The
