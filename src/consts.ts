@@ -12,3 +12,40 @@ export const CONTACT_EMAIL = 'cassandramorris@cleaningbycassi.com';
 export const FACEBOOK_URL = 'https://facebook.com/cleaningbycassi';
 export const CONTACT_PHONE = '(920) 215-1572';
 export const CONTACT_PHONE_HREF = 'tel:+19202151572';
+
+// The communities printed on the service map; the page and Quick links share them.
+export const SERVICE_COMMUNITIES = [
+  'Allenville',
+  'Appleton',
+  'Black Creek',
+  'Brillion',
+  'Brothertown',
+  'Butte des Morts',
+  'Chilton',
+  'Combined Locks',
+  'Dale',
+  'Darboy',
+  'Ellington',
+  'Forest Junction',
+  'Fox Crossing',
+  'Grand Chute',
+  'Greenville',
+  'Harrison',
+  'Hilbert',
+  'Hortonville',
+  'Kaukauna',
+  'Kimberly',
+  'Larsen',
+  'Little Chute',
+  'Menasha',
+  'Neenah',
+  'New London',
+  'Oshkosh',
+  'Potter',
+  'Sherwood',
+  'Shiocton',
+  'Stockbridge',
+  'Winchester',
+  'Winneconne',
+  'Wrightstown',
+];
