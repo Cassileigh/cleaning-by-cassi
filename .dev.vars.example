@@ -2,6 +2,8 @@
 # Static pages and mocked tests need no live provider secrets.
 TURNSTILE_SECRET=""
 RESEND_API_KEY=""
+# Push notification sender keys, "<public>.<private>". Empty keeps push off.
+WEB_PUSH_KEYS=""
 # For a separately approved integration test, use dedicated test credentials,
 # the matching widget key and its verified local hostname policy.
 TURNSTILE_HOSTNAMES="localhost,127.0.0.1"

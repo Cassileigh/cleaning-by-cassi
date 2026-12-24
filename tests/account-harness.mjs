@@ -69,6 +69,8 @@ export function load(entry, overrides = {}) {
     URLSearchParams,
     TextEncoder,
     TextDecoder,
+    atob,
+    btoa,
     AbortSignal,
     crypto,
     Date: Clock,
@@ -78,6 +80,8 @@ export function load(entry, overrides = {}) {
         return Response.json(state.challenge);
       if (state.feed && new URL(url).hostname === 'p52-caldav.icloud.com')
         return state.feed(url);
+      if (state.push && String(url).startsWith('https://web.push.apple.com/'))
+        return state.push(url, init);
       assert.equal(url, 'https://api.resend.com/emails');
       state.mail.push(JSON.parse(init.body));
       return Response.json({ id: 'accepted' }, { status: state.mailStatus });

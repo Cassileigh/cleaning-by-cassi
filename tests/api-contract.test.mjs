@@ -114,7 +114,9 @@ function route(file, options = {}) {
     AbortSignal,
     crypto,
     require: (specifier) =>
-      sourceModule(specifier, { fetch: context.fetch, AbortSignal }),
+      specifier === '../../account/push'
+        ? { announceQuote: options.announce ?? (async () => 0) }
+        : sourceModule(specifier, { fetch: context.fetch, AbortSignal }),
     console: { error() {}, info() {} },
     fetch: async (url, init) => {
       calls.push({ url, init });
@@ -360,6 +362,38 @@ test('business acceptance succeeds even if optional confirmation fails', async (
     assert.ok(!mail.html.includes('<Test Person>'));
   }
 });
+test('only an accepted quote raises an alert, and no alert fault touches the answer', async () => {
+  const alert = async (options, locals) => {
+    let tried = 0;
+    const api = route('quote', {
+      ...options,
+      announce: async () => {
+        tried++;
+        throw new Error('push is down');
+      },
+    });
+    const waiting = [];
+    const response = await api.POST({
+      request: request(),
+      locals: locals ?? {
+        cfContext: { waitUntil: (work) => waiting.push(work) },
+      },
+    });
+    await Promise.all(waiting);
+    return [response.status, waiting.length, tried];
+  };
+  assert.deepEqual(await alert({}), [200, 1, 1]);
+  assert.deepEqual(await alert({ businessStatus: 500 }), [502, 0, 0]);
+  assert.deepEqual(await alert({ turnstile: { success: false } }), [403, 0, 0]);
+  assert.deepEqual(await alert({}, {}), [200, 0, 0]);
+  const broken = {
+    get cfContext() {
+      throw new Error('no context');
+    },
+  };
+  assert.deepEqual(await alert({}, broken), [200, 0, 0]);
+});
+
 test('native form success uses a no-store 303', async () => {
   const api = route('quote');
   const response = await api.POST({

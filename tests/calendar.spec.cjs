@@ -24,6 +24,7 @@ function open() {
 function seed() {
   const db = open();
   for (const table of [
+    'push_devices',
     'passkey_challenges',
     'passkeys',
     'planner',
@@ -349,4 +350,18 @@ test('Face ID is set up, signs in on a new visit and can be removed', async ({
   await page.getByRole('button', { name: 'Sign out', exact: true }).click();
   await use.click();
   await expect(page.locator('.notice')).toContainText('emailed code instead');
+});
+
+test('an owner’s pages install the calendar app, and alerts wait for their keys', async ({
+  page,
+}) => {
+  seed();
+  await page.setExtraHTTPHeaders({ Cookie: `__Host-account=${token}` });
+  await page.goto(`${origin}/account`);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hi, Test');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    'href',
+    '/team.webmanifest',
+  );
+  await expect(page.locator('[data-push]')).toHaveCount(0);
 });

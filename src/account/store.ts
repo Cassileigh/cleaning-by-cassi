@@ -44,7 +44,8 @@ export function randomCode() {
 // not enough to work a code out.
 const codeDigest = (browser: string, code: string) =>
   contentDigest(['code', browser, code]);
-const digest = (token: string) => contentDigest(['token', token]);
+export const tokenDigest = (token: string) => contentDigest(['token', token]);
+const digest = tokenDigest;
 
 /** Saves a code for a known, active address. Null when nothing may be sent. */
 export async function issueCode(
@@ -169,10 +170,17 @@ export async function findSession(
 
 export async function endSession(db: Database, token: string | undefined) {
   if (!isToken(token)) return;
-  await db
-    .prepare('DELETE FROM sessions WHERE token_hash = ?')
-    .bind(await digest(token))
-    .run();
+  const hash = await digest(token);
+  // Its notifications stop too.
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM push_devices
+         WHERE device_id = (SELECT public_id FROM sessions WHERE token_hash = ?)`,
+      )
+      .bind(hash),
+    db.prepare('DELETE FROM sessions WHERE token_hash = ?').bind(hash),
+  ]);
 }
 
 /** Signs out this person's other devices: one by its id, or all of them. */
@@ -182,13 +190,22 @@ export async function endOtherSessions(
   token: string,
   publicId: string | null,
 ) {
-  await db
-    .prepare(
-      `DELETE FROM sessions WHERE person_id = ?1 AND token_hash != ?2
-       AND (?3 IS NULL OR public_id = ?3)`,
-    )
-    .bind(personId, await digest(token), publicId)
-    .run();
+  const values = [personId, await digest(token), publicId] as const;
+  await db.batch([
+    db
+      .prepare(
+        `DELETE FROM push_devices WHERE person_id = ?1
+         AND device_id != (SELECT public_id FROM sessions WHERE token_hash = ?2)
+         AND (?3 IS NULL OR device_id = ?3)`,
+      )
+      .bind(...values),
+    db
+      .prepare(
+        `DELETE FROM sessions WHERE person_id = ?1 AND token_hash != ?2
+         AND (?3 IS NULL OR public_id = ?3)`,
+      )
+      .bind(...values),
+  ]);
 }
 
 export async function listDevices(

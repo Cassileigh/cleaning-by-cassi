@@ -54,8 +54,9 @@ Middleware enforces eight attempts per ten minutes in a bounded isolate-local ma
 
 `/account` and `/account/<action>` are this site's own sign-in. Accounts, sessions
 and data are never shared with AlienX or the ordering app. Code lives in
-`src/account/`; nothing on the public pages or `/api/quote` imports it, so a fault
-there cannot stop a quote.
+`src/account/`; no public page imports it. `/api/quote` loads one part of it, the quote
+alert, only after the business email is accepted, outside the answer and with every
+fault caught, so a fault there cannot stop or slow a quote.
 
 1. No public sign-up. A row in `people` with `active = 1` is the only way in.
 2. Every form POST needs an exact `Origin` match, the bounded shared form parser and
@@ -81,6 +82,17 @@ there cannot stop a quote.
 
 `node --test tests/sign-in.test.mjs` runs the real handler against the real migration
 with network and mail mocked. `tests/sign-in.spec.cjs` covers the page.
+
+## Quote alerts
+
+An owner can turn on push notifications for a device on `/account`. An alert says only
+that a quote arrived: no name, address or answer reaches the lock screen, the push
+service or a log. The email is still the record; alerts are best effort and never retried.
+`src/web-push-engine.ts` (shared) signs and encrypts them and accepts only the known push
+services as addresses. `push_devices` keeps at most ten devices a person. Signing a device
+out, or switching a person off, stops its alerts; a sign-in that only runs out does not.
+The Worker secret `WEB_PUSH_KEYS` holds `<public>.<private>`; without it the section is
+hidden and nothing is sent. These keys are this site's own, never AlienX's.
 
 ## Private calendar
 

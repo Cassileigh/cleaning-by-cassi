@@ -7,6 +7,7 @@ interface Props {
   description: string;
   image?: string;
   noindex?: boolean;
+  manifest?: string;
 }
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
 const {
@@ -14,6 +15,7 @@ const {
   description,
   image = '/social-share.jpg?v=business-card-2',
   noindex = false,
+  manifest = '/site.webmanifest',
 } = Astro.props;
 const socialImageURL = new URL(image, Astro.site ?? Astro.url);
 ---
@@ -52,7 +54,7 @@ const socialImageURL = new URL(image, Astro.site ?? Astro.url);
       sizes: '180x180',
       href: '/apple-touch-icon.png',
     },
-    { rel: 'manifest', href: '/site.webmanifest' },
+    { rel: 'manifest', href: manifest },
   ]}
   fonts={[
     { href: '/fonts/DMSerifDisplay-Regular.woff2', type: 'font/woff2' },

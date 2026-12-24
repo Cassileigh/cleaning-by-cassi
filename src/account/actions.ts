@@ -10,6 +10,7 @@ import {
   redeemPasskey,
   removePasskey,
 } from './passkeys';
+import { removePushDevice, savePushDevice, testPushDevice } from './push';
 import {
   CODE_MINUTES,
   describeDevice,
@@ -25,7 +26,11 @@ import {
   type Database,
 } from './store';
 
-export type AccountBindings = ApplicationBindings & { ACCOUNTS?: Database };
+export type AccountBindings = ApplicationBindings & {
+  ACCOUNTS?: Database;
+  /** "<public>.<private>": this site's own push sender keys. */
+  WEB_PUSH_KEYS?: string;
+};
 export const SESSION_COOKIE = '__Host-account';
 export const CODE_COOKIE = '__Host-sign-in';
 export const PASSKEY_COOKIE = '__Host-passkey';
@@ -128,7 +133,9 @@ export async function handleAccountAction(
   };
 
   try {
-    if (['start', 'code', 'passkey-options'].includes(action ?? '')) {
+    if (
+      ['start', 'code', 'passkey-options', 'push-test'].includes(action ?? '')
+    ) {
       const allowed = await env.QUOTE_RATE_LIMITER?.limit({
         key: `account:${ip}`,
       });
@@ -217,6 +224,30 @@ export async function handleAccountAction(
         if (!/^\d{1,9}$/.test(value('passkey'))) return back('invalid');
         await removePasskey(db, person.id, Number(value('passkey')));
         return back('passkey-removed');
+      }
+      case 'push-save':
+      case 'push-remove':
+      case 'push-test':
+      case 'push-forget': {
+        const person = await findSession(db, session);
+        if (person?.role !== 'owner' || !session) return back('expired');
+        if (action === 'push-forget') {
+          if (!/^\d{1,9}$/.test(value('id'))) return back('invalid');
+          await removePushDevice(db, person.id, { id: Number(value('id')) });
+          return back('push-off');
+        }
+        const endpoint = value('endpoint');
+        let answer: Record<string, unknown> = { ok: true };
+        if (action === 'push-save') {
+          const json = value('subscription');
+          if (!(await savePushDevice(db, person, session, json, device)))
+            return back('invalid');
+        } else if (action === 'push-remove')
+          await removePushDevice(db, person.id, { endpoint });
+        else answer = { sent: await testPushDevice(env, person.id, endpoint) };
+        return Response.json(answer, {
+          headers: { 'Cache-Control': 'no-store' },
+        });
       }
       case 'restart':
         return back(undefined, [cookie(CODE_COOKIE, '', 0)]);
