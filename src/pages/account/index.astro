@@ -277,7 +277,7 @@ const seen = new Intl.DateTimeFormat('en-US', {
       </>
     )}
   </div>
-  {!waiting && <script is:inline src="/passkey-engine.js" />}
+  {!waiting && <script is:inline src="/passkey-engine.js"></script>}
   {!person && !waiting && (
     <Fragment>
       <script is:inline src="/turnstile-engine.js"></script>
