@@ -4,6 +4,15 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 24 shared command palette — release pending
+
+AlienX rebuilt its command palette around effects that act on the page. The engine
+`public/command-palette.js` is shared, so Quick links runs the same bytes: results are now
+ranked, names before keywords, and every word has to match. Its commands, words and look
+are unchanged. `public/page-effects.js`, `page-level.js` and `page-scenes.js` are carried
+but never downloaded here, because this site configures no effects. The point field, also
+unused here, now replaces a canvas that lost its graphics chip. Adoption: adapted.
+
 ## December 24 shared point field — unused here
 
 AlienX redesigned its Home and Start a project pages. The engines

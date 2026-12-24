@@ -130,6 +130,18 @@
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
+    "public/page-effects.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "public/page-level.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "public/page-scenes.js": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
     "public/confirmation-engine.js": {
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
@@ -951,6 +963,10 @@
       "reason": "Byte-identical tests for the passkey engine."
     },
     "tests/point-field.test.mjs": {
+      "kind": "shared",
+      "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "tests/command-search.test.mjs": {
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
