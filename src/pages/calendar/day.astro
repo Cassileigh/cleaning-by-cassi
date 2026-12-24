@@ -6,13 +6,16 @@ import { currentOwner, type AccountBindings } from '../../account/actions';
 import {
   addDays,
   asStop,
+  clock,
+  homeZip,
   listVisits,
   localDay,
   longDay,
+  saveHomeZip,
   validDay,
   type Visit,
 } from '../../account/calendar';
-import { planDay } from '../../account/route';
+import { planDay, shorterDay, span, toTime } from '../../account/route';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -25,13 +28,30 @@ const today = localDay();
 const day = validDay(asked) ? asked : today;
 let visits: Visit[] = [];
 let failed = false;
+let home = '';
+let unknownZip = false;
 try {
-  visits = await listVisits(bindings.ACCOUNTS!, day, day);
+  const db = bindings.ACCOUNTS!;
+  if (Astro.request.method === 'POST') {
+    const result = await saveHomeZip(db, Astro.request);
+    if (typeof result === 'number')
+      return new Response('This form could not be accepted.', {
+        status: result,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (result === 'saved')
+      return Astro.redirect(`/calendar/day?on=${day}`, 303);
+    unknownZip = true;
+    Astro.response.status = 400;
+  }
+  [visits, home] = await Promise.all([listVisits(db, day, day), homeZip(db)]);
 } catch {
   console.error('Calendar day could not be read.');
   failed = true;
+  Astro.response.status = 503;
 }
-const plan = planDay(visits.map(asStop));
+const plan = planDay(visits.map(asStop), home);
+const shorter = shorterDay(plan, home);
 ---
 
 <PageLayout
@@ -53,10 +73,56 @@ const plan = planDay(visits.map(asStop));
     ) : (
       <p>Nothing booked. Enjoy the day, or fill it.</p>
     )}
+    {shorter && (
+      <section class="shorter" aria-labelledby="shorter-title">
+        <h2 id="shorter-title">A shorter way round</h2>
+        <p>
+          If everyone can be flexible, this order saves about{' '}
+          {span(shorter.saves)} of driving:
+        </p>
+        <ol>
+          {shorter.stops.map((stop) => (
+            <li>
+              <a href={stop.href}>{stop.client}</a> at{' '}
+              {clock(toTime(stop.start))}
+            </li>
+          ))}
+        </ol>
+      </section>
+    )}
     <a class="add" href={`/calendar/edit?date=${day}`}>
       Add a cleaning
     </a>
-    {plan.legs.length > 0 && (
+    {!failed && (
+      <details open={unknownZip || !home}>
+        <summary>Where the day starts</summary>
+        <form method="post">
+          <label for="home">Home ZIP code</label>
+          <div class="row">
+            <input
+              id="home"
+              name="home"
+              value={home}
+              inputmode="numeric"
+              maxlength="5"
+              autocomplete="off"
+              aria-describedby="home-hint"
+              aria-invalid={unknownZip ? 'true' : undefined}
+            />
+            <button type="submit">Save</button>
+          </div>
+          <p class="hint" id="home-hint">
+            {unknownZip && (
+              <strong role="alert">
+                Use a five-digit ZIP code within about 75 miles.{' '}
+              </strong>
+            )}
+            Counts the drives from home and back. Only the ZIP code is kept.
+          </p>
+        </form>
+      </details>
+    )}
+    {plan.driving > 0 && (
       <p class="hint">
         Drive times are estimates between ZIP codes. Client addresses are never
         sent to a map service.
@@ -97,6 +163,67 @@ const plan = planDay(visits.map(asStop));
     background: #6f14d9;
     color: #fff;
     font-weight: 700;
+  }
+  .shorter {
+    margin-top: 1.5rem;
+    padding: 1rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--lavender-soft);
+  }
+  .shorter h2 {
+    margin: 0 0 0.35rem;
+    font-size: 1.4rem;
+  }
+  .shorter p,
+  .shorter ol {
+    margin: 0;
+  }
+  .shorter ol {
+    padding: 0.5rem 0 0 1.25rem;
+  }
+  .shorter a {
+    display: inline-block;
+    min-height: 24px;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  details {
+    margin-top: 1.5rem;
+  }
+  summary {
+    min-height: 44px;
+    align-content: center;
+    color: var(--accent);
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .row {
+    display: flex;
+    gap: 0.75rem;
+    margin-top: 0.35rem;
+  }
+  .row input {
+    width: 8rem;
+    min-height: 48px;
+    box-sizing: border-box;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: inherit;
+  }
+  .row button {
+    min-height: 48px;
+    padding: 0 1.25rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: none;
+    color: var(--accent);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
   }
   .hint {
     margin: 1.25rem 0 0;

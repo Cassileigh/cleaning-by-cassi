@@ -14,6 +14,7 @@ const labels = {
   far: 'A long drive',
   wait: 'waiting around',
 };
+const ends = Math.max(0, ...stops.map((stop) => stop.start + stop.minutes));
 const at = (minutes: number) => clock(toTime(minutes % 1440));
 ---
 
@@ -23,12 +24,21 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
       {stops.length} {stops.length === 1 ? 'home' : 'homes'}
     </strong>
     <span>{span(plan.cleaning)} cleaning</span>
-    {legs.length > 0 && plan.driving > 0 && (
+    {plan.driving > 0 && (
       <span>
         about {span(plan.driving)} driving{plan.unknown ? ', plus unknown' : ''}
       </span>
     )}
   </p>
+  {plan.out !== null && (
+    <p class="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10"></path>
+      </svg>
+      Leave home by {at(Math.max(0, stops[0].start - plan.out))} · about{' '}
+      {span(plan.out)} to drive
+    </p>
+  )}
   <ol>
     {stops.map((stop, index) => {
       const next = legs[index];
@@ -83,9 +93,33 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
       );
     })}
   </ol>
+  {plan.back !== null && (
+    <p class="home">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10"></path>
+      </svg>
+      Back home about {at(ends + plan.back)} · {span(plan.back)} to drive
+    </p>
+  )}
 </div>
 
 <style>
+  .home {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    margin: 0.75rem 0;
+    color: var(--muted);
+  }
+  .home svg {
+    flex: none;
+    width: 1.5rem;
+    fill: none;
+    stroke: var(--accent);
+    stroke-width: 2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
   .total {
     display: flex;
     flex-wrap: wrap;

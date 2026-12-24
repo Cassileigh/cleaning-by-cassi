@@ -5,8 +5,10 @@ import places from './zip-places.json';
 const MILES_PER_DEGREE = 69;
 const ROADS_ARE_LONGER = 1.25;
 const UNKNOWN_DRIVE = 20;
-const LONG_WAIT = 120;
+const LONG_WAIT = 60;
 const LONG_DRIVE = 45;
+/** Driving saved that is worth suggesting a change for. */
+export const WORTH_MOVING = 10;
 const DAY_START = 8 * 60;
 const DAY_END = 18 * 60;
 
@@ -30,12 +32,19 @@ export type DayPlan = {
   /** legs[n] joins stops[n] and stops[n + 1]. */
   legs: Leg[];
   cleaning: number;
+  /** Every drive of the day, with the trips from and back home once a home is set. */
   driving: number;
   unknown: boolean;
+  /** Minutes from home to the first stop, and from the last one back. */
+  out: number | null;
+  back: number | null;
 };
 export type Slot = {
   start: number;
+  /** Minutes from the nearest other home that day. */
   drive: number;
+  /** Driving this visit adds to the whole day. */
+  added: number;
   wait: number;
   near: string;
   known: boolean;
@@ -62,6 +71,9 @@ export function driveMinutes(from: string, to: string): number | null {
     (Math.min(miles, 10) / 30 + Math.max(0, miles - 10) / 50) * 60;
   return Math.max(10, Math.ceil((driving + 4) / 5) * 5);
 }
+
+const trip = (from: string, to: string) =>
+  driveMinutes(from, to) ?? UNKNOWN_DRIVE;
 
 export const toMinutes = (time: string) =>
   Number(time.slice(0, 2)) * 60 + Number(time.slice(3));
@@ -110,17 +122,27 @@ function leg(from: Stop, to: Stop): Leg {
   return { drive, gap, problem: null, message: '' };
 }
 
-export function planDay(list: Stop[]): DayPlan {
+export function planDay(list: Stop[], home = ''): DayPlan {
   const stops = [...list].sort(
     (a, b) => a.start - b.start || a.minutes - b.minutes,
   );
   const legs = stops.slice(1).map((stop, index) => leg(stops[index], stop));
+  const trips = home && stops.length ? [stops[0], stops.at(-1)!] : [];
+  const [out = null, back = null] = trips.map(({ address }) =>
+    driveMinutes(home, address),
+  );
+  const drives = [
+    ...legs.map(({ drive }) => drive),
+    ...(trips.length ? [out, back] : []),
+  ];
   return {
     stops,
     legs,
     cleaning: stops.reduce((total, stop) => total + stop.minutes, 0),
-    driving: legs.reduce((total, { drive }) => total + (drive ?? 0), 0),
-    unknown: legs.some(({ drive }) => drive === null),
+    driving: drives.reduce<number>((total, drive) => total + (drive ?? 0), 0),
+    unknown: drives.includes(null),
+    out,
+    back,
   };
 }
 
@@ -131,10 +153,51 @@ export const plannedProblems = ({ stops, legs }: DayPlan) =>
       problem && (stops[index].planned || stops[index + 1].planned),
   );
 
+/** The least-driving order for a day, when it saves enough to be worth asking clients. */
+export function shorterDay(plan: DayPlan, home = '') {
+  const { stops } = plan;
+  if (plan.unknown || stops.length < 3 - (home ? 1 : 0) || stops.length > 7)
+    return null;
+  const cost = (order: Stop[]) =>
+    planDay(
+      order.map((stop, index) => ({ ...stop, start: index, minutes: 0 })),
+      home,
+    ).driving;
+  let best = stops;
+  let least = plan.driving;
+  const visit = (chosen: Stop[], left: Stop[]) => {
+    if (!left.length && cost(chosen) < least) {
+      best = chosen;
+      least = cost(chosen);
+    }
+    for (const next of left)
+      visit(
+        [...chosen, next],
+        left.filter((stop) => stop !== next),
+      );
+  };
+  visit([], stops);
+  if (plan.driving - least < WORTH_MOVING) return null;
+  let free = stops[0].start;
+  const moved = best.map((stop, index) => {
+    const drive = index
+      ? driveMinutes(best[index - 1].address, stop.address)!
+      : 0;
+    const start = Math.ceil((free + drive) / 15) * 15;
+    free = start + stop.minutes;
+    return { ...stop, start };
+  });
+  const ends = Math.max(...stops.map((stop) => stop.start + stop.minutes));
+  return free <= Math.max(DAY_END, ends)
+    ? { stops: moved, saves: plan.driving - least }
+    : null;
+}
+
 /** Start times that fit around a day's other visits, least driving and waiting first. */
 export function openSlots(
   others: Stop[],
   visit: { address: string; minutes: number },
+  home = '',
 ): Slot[] {
   const day = [...others].sort((a, b) => a.start - b.start);
   if (!day.length) return [];
@@ -163,10 +226,17 @@ export function openSlots(
     slots.push({
       start,
       drive: near === after ? toAfter : fromBefore,
+      // With no home set, the trips at either end of the day count as nothing.
+      added:
+        (before || !home ? fromBefore : trip(home, visit.address)) +
+        (after || !home ? toAfter : trip(visit.address, home)) -
+        ((before && after) || home
+          ? trip(before?.address ?? home, after?.address ?? home)
+          : 0),
       wait,
       near: near.client,
       known: known.every((drive) => drive !== null),
     });
   }
-  return slots.sort((a, b) => a.drive + a.wait / 4 - (b.drive + b.wait / 4));
+  return slots.sort((a, b) => a.added + a.wait / 4 - (b.added + b.wait / 4));
 }

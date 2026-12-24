@@ -69,3 +69,55 @@ test('suggested times always fit the day they are for', () => {
   assert.equal(route.openSlots([], visit).length, 0);
   assert.equal(route.openSlots([stop('All day', 480, 600)], visit).length, 0);
 });
+
+test('trips from home and back count once a home is set', () => {
+  const day = [stop('A', 540, 120, '54911')];
+  assert.equal(route.planDay(day).driving, 0);
+  const plan = route.planDay(day, '54956');
+  assert.ok(plan.out > 0);
+  assert.equal(plan.driving, plan.out + plan.back);
+  assert.equal(route.planDay([], '54956').driving, 0);
+  assert.equal(route.planDay([stop('A', 540, 60, '')], '54956').unknown, true);
+});
+
+test('what a time adds is exactly what the whole day grows by', () => {
+  const others = [
+    stop('A', 9 * HOUR, 60, '54911'),
+    stop('B', 13 * HOUR, 60, '54956'),
+  ];
+  for (const home of ['', '54901']) {
+    const slots = route.openSlots(
+      others,
+      { address: '54952', minutes: 60 },
+      home,
+    );
+    assert.ok(slots.length);
+    for (const { start, added } of slots)
+      assert.equal(
+        added,
+        route.planDay([...others, stop('New', start, 60)], home).driving -
+          route.planDay(others, home).driving,
+      );
+  }
+});
+
+test('a zigzag day gets a shorter order that really fits', () => {
+  const day = [
+    stop('North', 8 * HOUR, 60, '54301'),
+    stop('South', 10 * HOUR, 60, '54901'),
+    stop('North 2', 13 * HOUR, 60, '54301'),
+  ];
+  const plan = route.planDay(day);
+  const shorter = route.shorterDay(plan);
+  const next = route.planDay(shorter.stops);
+  assert.equal(plan.driving - next.driving, shorter.saves);
+  assert.ok(shorter.saves >= 10);
+  assert.ok(
+    next.legs.every(({ problem }) => !['overlap', 'tight'].includes(problem)),
+  );
+  assert.equal(route.shorterDay(next), null);
+  assert.equal(
+    route.shorterDay(route.planDay([...day, stop('?', 900, 60, '')])),
+    null,
+  );
+});

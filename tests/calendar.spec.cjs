@@ -20,6 +20,7 @@ function seed() {
   const db = new DatabaseSync(join(folder, file));
   db.exec('PRAGMA busy_timeout = 5000');
   for (const table of [
+    'planner',
     'skipped_visits',
     'cleanings',
     'sessions',
@@ -159,6 +160,39 @@ test('a badly timed cleaning is held, then a suggestion fixes it', async ({
   await expect(page.locator('td .visit[href$="2027-03-04"]')).toHaveCount(2);
 });
 
+test('home and a shorter order show on the day page', async ({ page }) => {
+  await page
+    .context()
+    .addCookies([
+      { name: '__Host-account', value: token, url: 'https://127.0.0.1:4321' },
+    ]);
+  for (const [client, zip, time] of [
+    ['North', '54301', '08:00'],
+    ['South', '54901', '10:00'],
+    ['North Two', '54301', '13:00'],
+  ]) {
+    await page.goto(`${origin}/calendar/edit?date=2027-03-11`);
+    await page.getByLabel('Client', { exact: true }).fill(client);
+    await page.getByLabel('Address (optional)').fill(`1 Test St, ${zip}`);
+    await page.getByLabel('Start time').fill(time);
+    await page.getByLabel('How long').selectOption('60');
+    await page.locator('#cleaning > .actions').getByText('Save').click();
+    const anyway = page.getByRole('button', { name: 'Save it anyway' });
+    await expect(page.locator('.notice').or(anyway)).toBeVisible();
+    if (await anyway.isVisible()) await anyway.click();
+    await expect(page.locator('.notice')).toHaveText('Saved.');
+  }
+  await page.goto(`${origin}/calendar/day?on=2027-03-11`);
+  await expect(page.locator('.shorter')).toContainText('of driving');
+  await page.getByLabel('Home ZIP code').fill('90210');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('#home-hint')).toContainText('within about 75');
+  await page.getByLabel('Home ZIP code').fill('54956');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Leave home by')).toBeVisible();
+  await expect(page.getByText('Back home about')).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'])
   for (const width of [320, 1280])
     test(`calendar pages are clear at ${width}px in ${colorScheme}`, async ({
@@ -178,8 +212,8 @@ for (const colorScheme of ['light', 'dark'])
       await page.goto(`${origin}/calendar/edit?date=2027-03-02`);
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
-      await page.goto(`${origin}/calendar/day?on=2027-03-04`);
-      await expect(page.locator('.stop')).toHaveCount(2);
+      await page.goto(`${origin}/calendar/day?on=2027-03-11`);
+      await expect(page.locator('.stop')).toHaveCount(3);
       expect(await violations(page)).toEqual([]);
       expect(await fits(page)).toBe(true);
       // Held on purpose, so the planning panel itself is checked too.

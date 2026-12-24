@@ -291,3 +291,56 @@ test('nearby days are offered and a known client keeps their address', async () 
   const again = await add({ do: 'check', client: 'a', date: '2027-01-20' });
   assert.equal(again.fields.address, HOME.menasha);
 });
+
+test('a time that works is still held when another saves real driving', async () => {
+  const { add, list, visit, send } = calendar();
+  await add({ client: 'A', address: 'x 54911', minutes: '60' });
+  // An empty day means a trip for one client.
+  const lone = {
+    do: 'save',
+    client: 'B',
+    address: 'x 54911',
+    date: '2027-01-06',
+  };
+  const trip = await add(lone);
+  assert.deepEqual([trip.outcome, trip.held], ['plan', true]);
+  assert.match(trip.fit.tip, /a trip just for B/);
+  assert.equal(trip.fit.otherDays[0].date, '2027-01-05');
+  await add({ ...lone, do: 'anyway' });
+  assert.equal((await list()).length, 2);
+  // Changing only a note afterwards does not ask again.
+  const mine = await visit('2027-01-06');
+  assert.equal(
+    (await send({ ...mine, do: 'save', notes: 'Side door' })).outcome,
+    'done',
+  );
+});
+
+test('home is kept as a known ZIP code only, and counts toward suggestions', async () => {
+  const { db, add } = calendar();
+  const save = (home, sentFrom = origin) =>
+    app.saveHomeZip(
+      db,
+      new Request(`${origin}/calendar/day`, {
+        method: 'POST',
+        body: new URLSearchParams({ home }),
+        headers: { Origin: sentFrom },
+      }),
+    );
+  assert.equal(await save('54956', 'https://example.com'), 403);
+  for (const bad of ['1 Test St 54956', '90210', '5495'])
+    assert.equal(await save(bad), 'unknown');
+  assert.equal(await app.homeZip(db), '');
+  assert.equal(await save('54956'), 'saved');
+  assert.equal(await app.homeZip(db), '54956');
+  await add({ client: 'A', address: 'x 54301' });
+  const { fit } = await add({
+    do: 'save',
+    client: 'B',
+    address: 'x 54301',
+    date: '2027-01-06',
+  });
+  assert.match(fit.tip, /saves about .* of driving/);
+  assert.equal(await save(''), 'saved');
+  assert.equal(await app.homeZip(db), '');
+});

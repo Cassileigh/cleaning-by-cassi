@@ -9,8 +9,11 @@ import {
   openSlots,
   planDay,
   plannedProblems,
+  span,
   toMinutes,
   toTime,
+  WORTH_MOVING,
+  zipOf,
   type DayPlan,
   type Stop,
 } from './route';
@@ -229,13 +232,15 @@ export const PROBLEMS: Record<keyof Fields, string> = {
 export type Offer = {
   date: string;
   time: string;
-  drive: number;
+  added: number;
   near: string;
   known: boolean;
 };
 export type Fit = {
   plan: DayPlan;
   problems: string[];
+  /** Set when somewhere else saves enough driving to be worth a look. */
+  tip: string;
   sameDay: Offer[];
   otherDays: Offer[];
 };
@@ -259,6 +264,40 @@ export const asStop = (visit: Visit): Stop => ({
   href: `/calendar/edit?id=${visit.id}&on=${visit.on}`,
 });
 
+export async function homeZip(db: Database) {
+  const row = await db
+    .prepare('SELECT home_zip FROM planner WHERE id = 1')
+    .first<{ home_zip: string }>();
+  return row?.home_zip ?? '';
+}
+
+/** Remembers where the day starts. Only a ZIP code is accepted, and blank forgets it. */
+export async function saveHomeZip(
+  db: Database,
+  request: Request,
+): Promise<'saved' | 'unknown' | number> {
+  if (request.headers.get('origin') !== new URL(request.url).origin) return 403;
+  const parsed = await parseFormRequest(request, {
+    maxBytes: 2_000,
+    trapField: 'faxNumber',
+    repeatableFields: new Set(),
+    multilineFields: new Set(),
+  });
+  if (!parsed.ok) return parsed.status;
+  const zip = String(parsed.data.get('home') ?? '').trim();
+  if (zip && (!/^\d{5}$/.test(zip) || !zipOf(zip))) return 'unknown';
+  await (
+    zip
+      ? db
+          .prepare(
+            'INSERT OR REPLACE INTO planner (id, home_zip) VALUES (1, ?)',
+          )
+          .bind(zip)
+      : db.prepare('DELETE FROM planner')
+  ).run();
+  return 'saved';
+}
+
 /** How a visit sits in its day, what it clashes with later, and better places for it. */
 export async function fitVisit(
   db: Database,
@@ -270,6 +309,7 @@ export async function fitVisit(
   const last = addDays(date, 90);
   const since = addDays(date, -7) > today ? addDays(date, -7) : today;
   const from = since < date ? since : date;
+  const home = await homeZip(db);
   const byDay = Map.groupBy(
     (await listVisits(db, from, last)).filter((visit) => !isReplaced(visit)),
     ({ on }) => on,
@@ -282,7 +322,7 @@ export async function fitVisit(
     minutes: Number(fields.minutes),
     planned: true,
   };
-  const plan = planDay([...stops(date), planned]);
+  const plan = planDay([...stops(date), planned], home);
   const problems = plannedProblems(plan).map(({ message }) => message);
   const later = visitDays(
     {
@@ -302,16 +342,29 @@ export async function fitVisit(
       `It also clashes on ${later.slice(0, 3).map(longDay).join('; ')}${later.length > 3 ? ` and ${later.length - 3} more` : ''}.`,
     );
 
+  const others = planDay(stops(date), home);
+  // What this visit adds to the day as entered; null while an address is missing.
+  const added =
+    plan.unknown || others.unknown ? null : plan.driving - others.driving;
   const offers = (day: string): Offer[] =>
-    openSlots(stops(day), planned).map(({ start, drive, near, known }) => ({
-      date: day,
-      time: toTime(start),
-      drive,
-      near,
-      known,
-    }));
+    openSlots(stops(day), planned, home).map(
+      ({ start, added, near, known }) => ({
+        date: day,
+        time: toTime(start),
+        added,
+        near,
+        known,
+      }),
+    );
+  // A visit that already works is only worth moving for less driving. An empty
+  // day costs a whole trip, even when home is not set and it can't be measured.
+  const special = !others.stops.length && !home;
+  const saves = (offer: Offer) =>
+    offer.known && added !== null ? added - offer.added : 0;
+  const better = (offer: Offer) =>
+    problems.length > 0 || saves(offer) >= WORTH_MOVING;
   const sameDay = offers(date)
-    .filter(({ time }) => time !== fields.time)
+    .filter((offer) => offer.time !== fields.time && better(offer))
     .slice(0, 3);
   // Other days only when the address is known and she is already close by.
   const otherDays = [...byDay.keys()]
@@ -323,10 +376,23 @@ export async function fitVisit(
         !byDay.get(day)!.some(({ client }) => client === fields.client),
     )
     .flatMap((day) => offers(day).slice(0, 1))
-    .filter(({ known, drive }) => known && drive <= 20)
-    .sort((a, b) => a.drive - b.drive || a.date.localeCompare(b.date))
+    .filter(
+      (offer) =>
+        offer.known &&
+        (home ? better(offer) : offer.added <= 20) &&
+        (special || better(offer)),
+    )
+    .sort((a, b) => a.added - b.added || a.date.localeCompare(b.date))
     .slice(0, 3);
-  return { plan, problems, sameDay, otherDays };
+  const most = Math.max(0, ...[...sameDay, ...otherDays].map(saves));
+  const tip = problems.length
+    ? ''
+    : special && otherDays.length
+      ? `That’s a trip just for ${fields.client}. You’ll already be nearby on another day.`
+      : most >= WORTH_MOVING
+        ? `This works, but another time saves about ${span(most)} of driving.`
+        : '';
+  return { plan, problems, tip, sameDay, otherDays };
 }
 
 export async function knownClients(db: Database) {
@@ -422,7 +488,14 @@ export async function changeCalendar(
       localDay(now),
     );
     const asked = value('do') !== 'save';
-    if (asked || fit.problems.length)
+    // Fixing a phone number or note shouldn't reopen the question of when to go.
+    const before = visit && visitFields(visit);
+    const moved =
+      !before ||
+      (['address', 'date', 'time', 'minutes'] as const).some(
+        (name) => fields[name] !== before[name],
+      );
+    if (asked || fit.problems.length || (moved && fit.tip))
       return { outcome: 'plan', fields, fit, held: !asked, later };
   }
 
