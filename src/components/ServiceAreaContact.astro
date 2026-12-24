@@ -1,41 +1,10 @@
 ---
-import { CONTACT_EMAIL, CONTACT_PHONE, CONTACT_PHONE_HREF } from '../consts';
-
-const communities = [
-  'Allenville',
-  'Appleton',
-  'Black Creek',
-  'Brillion',
-  'Brothertown',
-  'Butte des Morts',
-  'Chilton',
-  'Combined Locks',
-  'Dale',
-  'Darboy',
-  'Ellington',
-  'Forest Junction',
-  'Fox Crossing',
-  'Grand Chute',
-  'Greenville',
-  'Harrison',
-  'Hilbert',
-  'Hortonville',
-  'Kaukauna',
-  'Kimberly',
-  'Larsen',
-  'Little Chute',
-  'Menasha',
-  'Neenah',
-  'New London',
-  'Oshkosh',
-  'Potter',
-  'Sherwood',
-  'Shiocton',
-  'Stockbridge',
-  'Winchester',
-  'Winneconne',
-  'Wrightstown',
-];
+import {
+  CONTACT_EMAIL,
+  CONTACT_PHONE,
+  CONTACT_PHONE_HREF,
+  SERVICE_COMMUNITIES,
+} from '../consts';
 ---
 
 <section
@@ -76,7 +45,7 @@ const communities = [
           locations in Winneconne, which is near the edge of the service area.
         </p>
         <ul>
-          {communities.map((community) => (
+          {SERVICE_COMMUNITIES.map((community) => (
             <li>{community}</li>
           ))}
         </ul>

@@ -1,10 +1,25 @@
 # Cleaning by Cassi — current state
 
-Updated December 23, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated December 24, 2026; September 30 consolidation retained. This is the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 24 shared command palette — release pending
+## December 24 Quick links answers questions — release pending
+
+Checking the live menu found that "how much does it cost" returned nothing, because every
+typed word had to match. The shared search now skips words that only shape a question, and
+a plural finds its singular. Site-only: more search words, all taken from what the pages
+already say, including every community on the service map, now one list in `src/consts.ts`.
+A search with no answer points to Cassi's contact details. The site says nothing about
+insurance, supplies or ovens, so those searches still find no page.
+
+## December 24 shared command palette — verified
+
+[PR #182](https://github.com/Cassileigh/cleaning-by-cassi/pull/182) merged as
+`57691630ed1ef9cc5f332e7e0bc904c51ce93bb9`. Two main Safari runs were cancelled because
+GitHub had no Mac runner; the third passed. The first Workers Build had stopped waiting, so
+its log was read and it was retried once after approval. Both hosts then served the
+revision, Smoke and Integrity passed, and all 12 shortcuts opened the right page live.
 
 AlienX rebuilt its command palette around effects that act on the page. The engine
 `public/command-palette.js` is shared, so Quick links runs the same bytes: results are now

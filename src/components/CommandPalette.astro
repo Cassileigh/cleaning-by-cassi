@@ -1,10 +1,14 @@
 ---
+import { SERVICE_COMMUNITIES } from '../consts';
+
 const commandPalette = {
   siteName: 'Cleaning by Cassi',
   inputId: 'cleaning-palette-input',
   resultsId: 'cleaning-palette-results',
   overlayId: 'cleaning-command-overlay',
   toastId: 'cleaning-command-toast',
+  empty:
+    'Nothing here matches that. Try “prices” or “laundry”, or ask Cassi under “contact”.',
   commands: [
     {
       name: 'Get a Free Quote',
@@ -16,14 +20,16 @@ const commandPalette = {
     {
       name: 'Cleaning Services',
       description: 'Explore standard, deep and recurring cleaning.',
-      keywords: 'services move first time',
+      keywords:
+        'services move in out moving first time weekly biweekly every other week two weeks monthly recurring regular kitchen bathroom bedroom dusting vacuuming mopping',
       action: 'navigate',
       href: '/services',
     },
     {
       name: 'Cleaning Prices',
       description: 'See room rates and cleaning frequency options.',
-      keywords: 'pricing cost budget rates',
+      keywords:
+        'pricing cost charge budget rates weekly biweekly monthly bedroom bathroom kitchen',
       action: 'navigate',
       href: '/pricing',
     },
@@ -31,14 +37,14 @@ const commandPalette = {
       name: 'Add-On Starting Prices',
       description: 'A little extra TLC, from laundry to window tracks.',
       keywords:
-        'extras laundry bed making pet hair baseboards window tracks add ons',
+        'cleaning extras laundry wash fold bed making pet hair baseboards window tracks sills doors cabinet fronts shower tub trash cans cobwebs floor edges corners add ons',
       action: 'navigate',
       href: '/pricing#add-on-pricing',
     },
     {
       name: 'About Cassi',
       description: 'Meet the person caring for your home.',
-      keywords: 'about owner story',
+      keywords: 'about owner story pets dogs cats animals friendly',
       action: 'navigate',
       href: '/about',
     },
@@ -52,7 +58,7 @@ const commandPalette = {
     {
       name: 'Service Areas & Contact',
       description: 'Find local coverage and ways to reach Cassi.',
-      keywords: 'cities map contact email phone fox',
+      keywords: `cleaning cities towns wisconsin wi map contact email phone number call talk located location areas serve near fox cities ${SERVICE_COMMUNITIES.join(' ')}`,
       action: 'navigate',
       href: '/#contact',
     },

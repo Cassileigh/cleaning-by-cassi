@@ -96,7 +96,7 @@ for (const colorScheme of ['light', 'dark']) {
       await expect(options.last()).toBeFocused();
       await input.fill('zzzz-not-a-cleaning-command');
       await expect(dialog.locator('.palette__empty')).toHaveText(
-        'No matching command.',
+        /ask Cassi under “contact”/,
       );
       await expect(input).toHaveAttribute('aria-activedescendant', '');
       await input.press('Enter');
@@ -158,6 +158,25 @@ for (const shortcut of ['Control+k', 'Meta+k']) {
     expect(submissions).toBe(0);
   });
 }
+
+test('customer questions find the page that answers them', async ({ page }) => {
+  await page.goto(`${origin}/services`);
+  await page.getByRole('button', { name: /^Quick links/ }).click();
+  const first = page.locator('#cleaning-palette-results button').first();
+  for (const [question, answer] of [
+    ['How much does it cost?', 'Cleaning Prices'],
+    ['do you do windows', 'Add-On Starting Prices'],
+    ['weekly cleaning', 'Cleaning Services'],
+    ['move out cleaning', 'Cleaning Services'],
+    ['do you clean in Appleton?', 'Service Areas & Contact'],
+    ['what is your phone number', 'Service Areas & Contact'],
+    ['are you ok with dogs', 'About Cassi'],
+    ['how do I book', 'Get a Free Quote'],
+  ]) {
+    await page.locator('#cleaning-palette-input').fill(question);
+    await expect(first, question).toContainText(answer);
+  }
+});
 
 test('arrow selection and Tab activation use the customer destinations', async ({
   page,
