@@ -1,0 +1,516 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import { randomToken } from '../../account/store';
+import { localDay } from '../../account/calendar';
+import {
+  businessTotals,
+  calculateBusiness,
+  changeBusinessRecords,
+  listBusinessRecords,
+  validBusinessDate,
+  type BusinessRecord,
+  type RecordFields,
+  type CalculatorFields,
+  type Calculation,
+} from '../../account/business-records';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+Astro.response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+if (!['GET', 'POST'].includes(Astro.request.method))
+  return new Response('Method not allowed.', {
+    status: 405,
+    headers: {
+      Allow: 'GET, POST',
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex',
+    },
+  });
+const today = localDay();
+const defaultFrom = today.slice(0, 7) + '-01';
+const askedFrom = Astro.url.searchParams.get('from') ?? defaultFrom;
+const askedTo = Astro.url.searchParams.get('to') ?? today;
+const validPeriod =
+  validBusinessDate(askedFrom) &&
+  validBusinessDate(askedTo) &&
+  askedFrom <= askedTo &&
+  (Date.parse(askedTo) - Date.parse(askedFrom)) / 86_400_000 <= 366;
+const from = validPeriod ? askedFrom : defaultFrom;
+const to = validPeriod ? askedTo : today;
+let fields: RecordFields = {
+  type: 'income',
+  date: today,
+  label: '',
+  amount: '0',
+  miles: '0',
+  minutes: '0',
+  status: 'actual',
+  submission_key: randomToken(),
+};
+let calculator: CalculatorFields = {
+  revenue: '',
+  distance: '',
+  cleaningHours: '',
+  driveMinutes: '0',
+  mpg: '',
+  gas: '',
+};
+let calculation: Calculation | undefined;
+let problems: string[] = [];
+let calculatorProblems: string[] = [];
+let failed = false;
+let records: BusinessRecord[] = [];
+const formFailure = (status: number) =>
+  new Response(
+    'This form could not be accepted. Please go back and check your entries.',
+    {
+      status,
+      headers: {
+        'Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, nofollow',
+      },
+    },
+  );
+try {
+  if (Astro.request.method === 'POST') {
+    // The fixed action lives in the form URL, not in private calculator values.
+    if (Astro.url.searchParams.get('action') === 'calculate') {
+      const result = await calculateBusiness(Astro.request);
+      if ('status' in result) return formFailure(result.status);
+      calculator = result.fields;
+      calculatorProblems = result.problems;
+      calculation = result.calculation;
+      if (calculatorProblems.length) Astro.response.status = 400;
+    } else {
+      const result = await changeBusinessRecords(
+        bindings.ACCOUNTS!,
+        owner.id,
+        Astro.request,
+      );
+      if (result.outcome === 'blocked') return formFailure(result.status);
+      if (result.outcome === 'done')
+        return privateRedirect(`/business?from=${from}&to=${to}`, 303);
+      fields = result.fields;
+      problems = result.problems;
+      Astro.response.status = 400;
+    }
+  }
+  records = await listBusinessRecords(bindings.ACCOUNTS!, from, to);
+} catch {
+  console.error('Business records could not be opened.');
+  Astro.response.status = 503;
+  failed = true;
+}
+const totals = businessTotals(records);
+const money = (cents: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
+    cents / 100,
+  );
+const dollars = (value: number) => money(Math.round(value * 100));
+const calcInputs = [
+  ['revenue', 'Revenue ($)', '0.01', '1000000'],
+  ['distance', 'Round-trip distance (miles)', '0', '100000'],
+  ['cleaningHours', 'Cleaning time (hours)', '0.01', '24'],
+  ['driveMinutes', 'Total driving time (minutes)', '0', '1440'],
+  ['mpg', 'Vehicle fuel economy (miles per gallon)', '0.01', '1000'],
+  ['gas', 'Gas price ($ per gallon)', '0.01', '1000'],
+] as const;
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Business records | Cleaning by Cassi"
+  description="Private money and mileage records."
+  noindex
+>
+  <div class="business">
+    <nav aria-label="Private workspace">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+    </nav>
+    <h1>Money &amp; mileage</h1>
+    <p>
+      Keep the entries you choose to record. Calendar bookings never create
+      income, expenses or mileage here.
+    </p>
+    {failed ? (
+      <p role="alert">
+        Your records couldn’t be opened. Please try again soon.
+      </p>
+    ) : (
+      <>
+        <section aria-labelledby="period-title">
+          <h2 id="period-title">Your period</h2>
+          {!validPeriod && (
+            <p role="alert">
+              Choose a valid date range of up to one year. Showing this month
+              instead.
+            </p>
+          )}
+          <form method="get" action="/business" class="grid">
+            <label>
+              From
+              <input type="date" name="from" value={from} required />
+            </label>
+            <label>
+              Through
+              <input type="date" name="to" value={to} required />
+            </label>
+            <button>Show period</button>
+          </form>
+          <div class="totals">
+            {(['actual', 'planned'] as const).map((status) => (
+              <article>
+                <h3>{status === 'actual' ? 'Actual' : 'Planned'}</h3>
+                <dl>
+                  <div>
+                    <dt>Income</dt>
+                    <dd>{money(totals[status].income)}</dd>
+                  </div>
+                  <div>
+                    <dt>Expenses</dt>
+                    <dd>{money(totals[status].expense)}</dd>
+                  </div>
+                  <div>
+                    <dt>Net</dt>
+                    <dd>{money(totals[status].net)}</dd>
+                  </div>
+                  <div>
+                    <dt>Miles</dt>
+                    <dd>{(totals[status].miles_tenths / 10).toFixed(1)}</dd>
+                  </div>
+                </dl>
+              </article>
+            ))}
+          </div>
+          <p class="hint">
+            Net is recorded income minus recorded expenses. Planned and actual
+            entries stay separate. These are your records, not tax calculations.
+          </p>
+        </section>
+        <section aria-labelledby="add-title">
+          <h2 id="add-title">Add a record</h2>
+          {problems.length > 0 && (
+            <p role="alert">
+              Check:{' '}
+              {problems.filter((key) => key !== 'submission_key').join(', ') ||
+                'reload this page before saving'}
+              .
+            </p>
+          )}
+          <form
+            method="post"
+            action={`/business?from=${from}&to=${to}`}
+            class="grid"
+          >
+            <input type="hidden" name="action" value="save" />
+            <input
+              type="hidden"
+              name="submission_key"
+              value={fields.submission_key}
+            />
+            <label>
+              Type
+              <select name="type">
+                {['income', 'expense', 'mileage'].map((type) => (
+                  <option value={type} selected={fields.type === type}>
+                    {type}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Date
+              <input
+                type="date"
+                name="date"
+                value={fields.date}
+                min="2020-01-01"
+                max="2099-12-31"
+                required
+              />
+            </label>
+            <label class="wide">
+              Description
+              <input
+                name="label"
+                value={fields.label}
+                maxlength="250"
+                required
+              />
+            </label>
+            <label>
+              Amount ($; 0 for mileage)
+              <input
+                type="number"
+                name="amount"
+                min="0"
+                max="1000000"
+                step="0.01"
+                value={fields.amount}
+                required
+              />
+            </label>
+            <label>
+              Miles (0 for income or expense)
+              <input
+                type="number"
+                name="miles"
+                min="0"
+                max="100000"
+                step="0.1"
+                value={fields.miles}
+                required
+              />
+            </label>
+            <label>
+              Time spent (minutes)
+              <input
+                type="number"
+                name="minutes"
+                min="0"
+                max="1440"
+                step="1"
+                value={fields.minutes}
+                required
+              />
+            </label>
+            <label>
+              Status
+              <select name="status">
+                <option value="actual" selected={fields.status === 'actual'}>
+                  Actual
+                </option>
+                <option value="planned" selected={fields.status === 'planned'}>
+                  Planned
+                </option>
+              </select>
+            </label>
+            <button>Save record</button>
+          </form>
+        </section>
+        <section aria-labelledby="records-title">
+          <h2 id="records-title">Records in this period</h2>
+          {records.length ? (
+            <ul class="records">
+              {records.map((record) => (
+                <li>
+                  <div>
+                    <strong>{record.label}</strong>
+                    <p>
+                      {record.date} · {record.status} · {record.type}
+                    </p>
+                    <p>
+                      {record.type === 'mileage'
+                        ? `${(record.miles_tenths / 10).toFixed(1)} miles`
+                        : money(record.amount_cents)}{' '}
+                      · {record.minutes} minutes
+                    </p>
+                  </div>
+                  <form
+                    method="post"
+                    action={`/business?from=${from}&to=${to}`}
+                  >
+                    <input type="hidden" name="action" value="delete" />
+                    <input type="hidden" name="id" value={record.id} />
+                    <button aria-label={`Delete ${record.label}`}>
+                      Delete
+                    </button>
+                  </form>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p>No entries in this period yet.</p>
+          )}
+        </section>
+        <section aria-labelledby="calculator-title">
+          <h2 id="calculator-title">Is the trip worth it?</h2>
+          <p>
+            Try your own figures. This estimate subtracts fuel only; it excludes
+            other vehicle costs, supplies, fees, taxes and other expenses.
+          </p>
+          {calculatorProblems.length > 0 && (
+            <p role="alert">
+              Check these calculator values: {calculatorProblems.join(', ')}.
+              Use ordinary positive numbers; distance and driving time may be
+              zero.
+            </p>
+          )}
+          <form
+            method="post"
+            action={`/business?action=calculate&from=${from}&to=${to}`}
+            class="grid"
+          >
+            <input type="hidden" name="action" value="calculate" />
+            {calcInputs.map(([key, label, min, max]) => (
+              <label>
+                {label}
+                <input
+                  type="number"
+                  name={key}
+                  value={calculator[key]}
+                  min={min}
+                  max={max}
+                  step="0.01"
+                  required
+                />
+              </label>
+            ))}
+            <button>Calculate without saving</button>
+          </form>
+          {calculation && (
+            <dl class="estimate" aria-label="Fuel-only estimate">
+              <div>
+                <dt>Estimated fuel cost</dt>
+                <dd>{dollars(calculation.fuel)}</dd>
+              </div>
+              <div>
+                <dt>Revenue after fuel</dt>
+                <dd>{dollars(calculation.revenueAfterFuel)}</dd>
+              </div>
+              <div>
+                <dt>Cleaning plus driving time</dt>
+                <dd>{calculation.totalHours.toFixed(2)} hours</dd>
+              </div>
+              <div>
+                <dt>Effective hourly revenue after fuel</dt>
+                <dd>{dollars(calculation.effectiveHourly)} / hour</dd>
+              </div>
+            </dl>
+          )}
+          <p class="hint">
+            Calculating doesn’t save anything. Add an explicit record above when
+            you want to keep an entry.
+          </p>
+        </section>
+      </>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .business {
+    max-width: 58rem;
+    margin: auto;
+  }
+  nav,
+  .totals {
+    display: flex;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  nav a {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
+    color: var(--accent);
+  }
+  h1 {
+    font-size: clamp(2rem, 6vw, 3rem);
+  }
+  section {
+    margin: 1.5rem 0;
+    padding: clamp(1rem, 3vw, 1.6rem);
+    background: var(--surface);
+    border: 1px solid var(--accent);
+    border-radius: 1rem;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  label {
+    display: grid;
+    gap: 0.4rem;
+    font-weight: 600;
+  }
+  input,
+  select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0.6rem;
+    border: 1px solid var(--accent);
+    border-radius: 0.5rem;
+    color: var(--ink);
+    background: var(--surface);
+    font: inherit;
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  button {
+    min-height: 44px;
+    padding: 0.6rem 1rem;
+    border: 2px solid var(--accent);
+    border-radius: 0.6rem;
+    background: var(--purple);
+    color: var(--white);
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  article {
+    flex: 1 1 16rem;
+    min-width: 0;
+  }
+  dl {
+    margin: 0;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.5rem 0;
+  }
+  dd {
+    margin: 0;
+    font-weight: 700;
+  }
+  .hint {
+    font-size: 0.9rem;
+  }
+  .records {
+    padding: 0;
+    list-style: none;
+  }
+  .records li {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 1rem 0;
+    border-bottom: 1px solid var(--accent);
+  }
+  .records li div {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .records p {
+    margin: 0.25rem 0;
+  }
+  @media (max-width: 540px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+    .records li {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+    dl div {
+      flex-wrap: wrap;
+    }
+  }
+</style>

@@ -217,7 +217,10 @@
     "public/quote-form.js": {
       "kind": "adapter",
       "reason": "Quote fields, challenge action, response/error copy, FormData encoder and form/receipt selectors for shared client engines.",
-      "engines": ["createSiteFormClient", "createSiteTurnstile"]
+      "engines": [
+        "createSiteFormClient",
+        "createSiteTurnstile"
+      ]
     },
     "public/robots.txt": {
       "kind": "site-asset",
@@ -258,7 +261,10 @@
     "scripts/compare-reference-history.mjs": {
       "kind": "adapter",
       "reason": "Site repository, output filename and documentation links passed to common read-only history inventory/CLI.",
-      "engines": ["reference-history.mjs", "runInventoryCli"]
+      "engines": [
+        "reference-history.mjs",
+        "runInventoryCli"
+      ]
     },
     "scripts/engineering-inventory.mjs": {
       "kind": "shared",
@@ -451,7 +457,9 @@
     "src/middleware.ts": {
       "kind": "adapter",
       "reason": "Endpoint identity, public errors and explicit transport/binding policy passed to the shared middleware engine.",
-      "engines": ["createFormRequestMiddleware"]
+      "engines": [
+        "createFormRequestMiddleware"
+      ]
     },
     "src/navigation-link.ts": {
       "kind": "shared",
@@ -823,7 +831,9 @@
     "src/pages/account/[action].ts": {
       "kind": "adapter",
       "reason": "Binds account form posts to the Worker environment; all decisions live in the account handler.",
-      "engines": ["handleAccountAction"]
+      "engines": [
+        "handleAccountAction"
+      ]
     },
     "src/account/actions.ts": {
       "kind": "adapter",
@@ -838,12 +848,16 @@
     "src/account/store.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only account records in this site's own database; digests use the shared engine. Never shared with AlienX.",
-      "engines": ["contentDigest"]
+      "engines": [
+        "contentDigest"
+      ]
     },
     "public/sign-in.js": {
       "kind": "adapter",
       "reason": "Sign-in challenge action, copy and button state for the shared Turnstile client engine.",
-      "engines": ["createSiteTurnstile"]
+      "engines": [
+        "createSiteTurnstile"
+      ]
     },
     "tests/sign-in.test.mjs": {
       "kind": "site-test",
@@ -894,7 +908,9 @@
     "src/account/route.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only travel rules over committed ZIP centers; no request leaves the site.",
-      "engines": ["zip-places.json"]
+      "engines": [
+        "zip-places.json"
+      ]
     },
     "src/account/zip-places.json": {
       "kind": "site-config",
@@ -915,7 +931,12 @@
     "src/account/apple.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only storage for the owners' published Apple calendar; requests and parsing use the shared reader.",
-      "engines": ["readFeed", "parseFeed", "feedAddress", "parseFormRequest"]
+      "engines": [
+        "readFeed",
+        "parseFeed",
+        "feedAddress",
+        "parseFormRequest"
+      ]
     },
     "src/pages/calendar/apple.astro": {
       "kind": "site-template",
@@ -987,7 +1008,11 @@
     "src/account/push.ts": {
       "kind": "adapter",
       "reason": "Quote alerts for signed-in owners: their devices, wording and records.",
-      "engines": ["importPushKeys", "readSubscription", "sendPushes"]
+      "engines": [
+        "importPushKeys",
+        "readSubscription",
+        "sendPushes"
+      ]
     },
     "public/team.webmanifest": {
       "kind": "site-config",
@@ -996,6 +1021,98 @@
     "tests/push-engine.spec.cjs": {
       "kind": "shared",
       "reason": "Byte-identical browser tests for push notifications."
+    },
+    "src/account/planner-import.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only bounded Cloudflare photo extraction and owner-reviewed draft storage; no autonomous actions.",
+      "engines": [
+        "readBoundedBody",
+        "validCalendarDate"
+      ]
+    },
+    "src/account/business-records.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only private financial and mileage records; shared validation and bounded forms.",
+      "engines": [
+        "parseFormRequest",
+        "validateFields"
+      ]
+    },
+    "src/account/scheduling-assistant.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only recurring schedule comparisons using the existing calendar and route rules.",
+      "engines": [
+        "visitDays",
+        "planDay"
+      ]
+    },
+    "src/account/schedule.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only personal time restrictions; shared bounded forms and validation.",
+      "engines": [
+        "parseFormRequest",
+        "validateFields"
+      ]
+    },
+    "src/account/clients.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only client records and scheduling preferences; shared bounded parsing and field validation.",
+      "engines": [
+        "parseFormRequest",
+        "validateFields"
+      ]
+    },
+    "src/pages/dashboard.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/clients/index.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/clients/edit.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/business/index.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/blocks.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/week.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/assistant.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/import.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "tests/clients.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/business-records.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/scheduling-assistant.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/planner-import.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/business-dashboard.spec.cjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     }
   }
 }

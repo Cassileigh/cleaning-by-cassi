@@ -1,0 +1,290 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import { listClients, type Client } from '../../account/clients';
+import {
+  addDays,
+  localDay,
+  validDay,
+  nextMonth,
+  listVisits,
+  homeZip,
+  longMonth,
+  longDay,
+  clock,
+} from '../../account/calendar';
+import { listBlocks } from '../../account/schedule';
+import {
+  suggestClientSchedule,
+  type ScheduleOption,
+} from '../../account/scheduling-assistant';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return privateRedirect('/account', 303);
+const today = localDay();
+const asked = Astro.url.searchParams.get('month') ?? '';
+const month = validDay(`${asked}-01`) ? asked : today.slice(0, 7);
+const from = today > `${month}-01` ? today : `${month}-01`;
+const to = addDays(`${nextMonth(month)}-01`, -1);
+let clients: Client[] = [];
+let client: Client | undefined;
+let options: ScheduleOption[] = [];
+let reason = '';
+let failed = false;
+let comparedMinutes = 0;
+try {
+  const db = bindings.ACCOUNTS!;
+  clients = await listClients(db);
+  client = clients.find(
+    (item) => String(item.id) === Astro.url.searchParams.get('clientId'),
+  );
+  if (client && from <= to) {
+    const [visits, blocks, home] = await Promise.all([
+      listVisits(db, from, to),
+      listBlocks(db, from, to),
+      homeZip(db),
+    ]);
+    comparedMinutes =
+      visits.find((visit) => visit.client_id === client!.id && !visit.apple)
+        ?.minutes ?? client.minutes;
+    ({ options, reason } = suggestClientSchedule(
+      client,
+      visits,
+      blocks,
+      from,
+      to,
+      home,
+    ));
+  }
+} catch {
+  failed = true;
+  Astro.response.status = 503;
+  console.error('Schedule assistant could not be opened.');
+}
+const link = (option: ScheduleOption) => {
+  const params = new URLSearchParams({
+    clientId: String(client!.id),
+    date: option.date,
+    time: option.time,
+  });
+  if (option.editId) {
+    params.set('id', String(option.editId));
+    params.set('on', option.editOn!);
+    params.set('proposedDate', option.date);
+  }
+  return `/calendar/edit?${params}`;
+};
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Schedule assistant | Cleaning by Cassi"
+  description="Compare private recurring schedule options."
+  noindex
+>
+  <div class="assistant">
+    <nav aria-label="Private workspace">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+      <a href="/clients">Clients</a>
+    </nav>
+    <h1>Make the month work better.</h1>
+    <p>
+      Compare recurring days for one client at a time. Every occurrence in the
+      selected month must fit, including personal time and Apple events. Nothing
+      moves until you review and save it.
+    </p>
+    {failed ? (
+      <p role="alert">
+        The assistant couldn’t be opened. Please try again soon.
+      </p>
+    ) : (
+      <>
+        <form method="get">
+          <label>
+            Client
+            <select name="clientId" required>
+              <option value="">Choose a client</option>
+              {clients.map((item) => (
+                <option value={item.id} selected={item.id === client?.id}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Month
+            <input
+              type="month"
+              name="month"
+              value={month}
+              min={today.slice(0, 7)}
+              max="2099-12"
+              required
+            />
+          </label>
+          <button>Compare recurring options</button>
+        </form>
+        {!clients.length && (
+          <p>
+            <a href="/clients/edit">Add your first client profile</a> to begin.
+          </p>
+        )}
+        {client && (
+          <section aria-labelledby="options-title">
+            <h2 id="options-title">
+              {client.name} · {longMonth(month)}
+            </h2>
+            <p>
+              Preferences:{' '}
+              {client.flexibility === 'fixed'
+                ? 'fixed day and time'
+                : client.flexibility === 'day'
+                  ? 'fixed day, flexible time'
+                  : client.flexibility === 'time'
+                    ? 'fixed time, flexible day'
+                    : 'flexible day and time'}
+              . Compared visit duration: {comparedMinutes} minutes. Existing
+              bookings keep their saved address and duration.
+            </p>
+            {reason && <p role="status">{reason}</p>}
+            <div class="options">
+              {options.map((option) => (
+                <article>
+                  <h3>{longDay(option.date)}</h3>
+                  <strong>{clock(option.time)}</strong>
+                  <p>
+                    {option.visits} visit{option.visits === 1 ? '' : 's'}{' '}
+                    checked this month
+                  </p>
+                  <p>
+                    {option.known
+                      ? `${option.addedDriving} estimated driving minutes added across the month`
+                      : 'Driving cannot be compared until the required ZIP codes are known.'}
+                  </p>
+                  {option.savedDriving !== null && (
+                    <p class="saved">
+                      About {option.savedDriving} fewer driving minutes this
+                      month
+                    </p>
+                  )}
+                  <a class="review" href={link(option)}>
+                    Review this {option.editId ? 'change' : 'pattern'} →
+                  </a>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+        <p class="hint">
+          This compares a bounded set of days and times, not every possible
+          monthly schedule. Street addresses stay on this site; drives use ZIP
+          estimates. Work hours are 8 AM–6 PM. New bookings check another 90
+          days before saving. Existing appointments remain unchanged until you
+          choose the scope and save.
+        </p>
+      </>
+    )}
+  </div>
+</PageLayout>
+<style>
+  .assistant {
+    max-width: 58rem;
+    margin: auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 6vw, 3.7rem);
+  }
+  h2 {
+    font-size: 2rem;
+  }
+  h3 {
+    font-size: 1.4rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+  }
+  form {
+    display: flex;
+    gap: 1rem;
+    align-items: end;
+    flex-wrap: wrap;
+    margin: 1.5rem 0;
+  }
+  label {
+    display: grid;
+    gap: 0.5rem;
+    flex: 1;
+    min-width: 0;
+    font-weight: 600;
+  }
+  input,
+  select {
+    width: 100%;
+    box-sizing: border-box;
+    min-height: 48px;
+    padding: 0.7rem;
+    min-width: 0;
+  }
+  button,
+  .review {
+    min-height: 48px;
+    padding: 0.5rem 1.25rem;
+    border-radius: 24px;
+    background: #6f14d9;
+    color: #fff;
+    border: 0;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .options {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  article {
+    padding: 1.25rem;
+    border-radius: 22px;
+    border: 1px solid var(--border);
+    background: var(--surface-soft);
+    overflow-wrap: anywhere;
+  }
+  .saved {
+    font-weight: 700;
+    color: var(--accent);
+  }
+  .hint {
+    font-size: 0.85rem;
+    color: var(--muted);
+    margin-top: 2rem;
+  }
+  a:focus-visible,
+  button:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+  @media (max-width: 760px) {
+    .options {
+      grid-template-columns: 1fr;
+    }
+    form {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+</style>

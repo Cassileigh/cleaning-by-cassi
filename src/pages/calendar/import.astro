@@ -1,0 +1,305 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  getImportDraft,
+  IMPORT_DURATIONS,
+  stagePlannerImport,
+  type ImportDraft,
+  type PlannerImportBindings,
+} from '../../account/planner-import';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings = env as AccountBindings & PlannerImportBindings;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+const available =
+  [true, 'true'].includes(bindings.AI_ENABLED ?? false) &&
+  typeof bindings.PLANNER_AI?.run === 'function';
+let draft: ImportDraft | null = null;
+let message = '';
+let failed = false;
+const token = Astro.url.searchParams.get('draft');
+try {
+  if (Astro.request.method === 'POST') {
+    const result = await stagePlannerImport(
+      bindings.ACCOUNTS!,
+      owner.id,
+      Astro.request,
+      bindings,
+    );
+    if (result.outcome === 'draft')
+      return privateRedirect(`/calendar/import?draft=${result.token}`, 303);
+    if (result.outcome === 'refused')
+      return new Response(
+        'This photo could not be accepted. Use one JPEG, PNG or WebP photo no larger than 512 KB.',
+        { status: result.status, headers: { 'Cache-Control': 'no-store' } },
+      );
+    message = result.message;
+    Astro.response.status = 400;
+  } else if (token) {
+    draft = await getImportDraft(bindings.ACCOUNTS!, owner.id, token);
+    if (!draft) {
+      message =
+        'This draft is no longer available. Drafts expire after 24 hours. Any cleanings you already saved are still on the calendar.';
+      Astro.response.status = 404;
+    }
+  }
+} catch {
+  console.error('Planner import could not be opened or prepared.');
+  failed = true;
+  Astro.response.status = 503;
+  message =
+    'The planner reader can’t be opened right now. You can still add a cleaning by hand.';
+}
+const when = (date: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    dateStyle: 'medium',
+    timeZone: 'UTC',
+  }).format(new Date(`${date}T12:00:00Z`));
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Read a Planner Photo | Cleaning by Cassi"
+  description="Review draft appointments from a planner photograph before adding cleanings."
+  noindex
+>
+  <div class="import-page">
+    <nav aria-label="Business pages">
+      <a href="/dashboard">← Dashboard</a>
+      <a href="/calendar">Calendar</a>
+    </nav>
+    <h1>{draft ? 'Review your planner' : 'Read a planner photo'}</h1>
+    {message && (
+      <p class="notice" role="alert">
+        {message}
+      </p>
+    )}
+    {draft ? (
+      <>
+        <p class="notice">
+          <strong>These are drafts, not saved cleanings.</strong> The photo
+          reader can make mistakes. Check each name, date, start time and
+          duration against your planner.
+        </p>
+        <p>
+          Open a draft to correct it, check the day’s schedule and save it
+          yourself. It starts as a one-time cleaning; a photo never sets up
+          repeats. If a duration was not written, the owner-chosen fallback was
+          used; review every duration before saving. Drafts are available for 24
+          hours.
+        </p>
+        <ol class="drafts">
+          {draft.rows.map((row, index) => (
+            <li>
+              <h2>{row.client}</h2>
+              <p>
+                {when(row.date)} · {row.time} · {row.minutes} minutes
+              </p>
+              {draft.claimed.includes(index) ? (
+                <p class="saved">Already saved from this draft</p>
+              ) : (
+                <a
+                  class="action"
+                  href={`/calendar/edit?draft=${draft.token}&row=${index}`}
+                >
+                  Review this cleaning
+                </a>
+              )}
+            </li>
+          ))}
+        </ol>
+        <a href="/calendar/import">Read another photo</a>
+      </>
+    ) : (
+      !failed && (
+        <>
+          <p>
+            Turn a clear photo of your planner into a short list to review.
+            Nothing is added to the calendar automatically.
+          </p>
+          <p class="hint">
+            Your photo is sent to Cloudflare’s photo reader and is not saved
+            here. Cover addresses, phone numbers, access codes and anything
+            unrelated to the appointments before taking it. The reader needs
+            only names, dates and start times, plus any written durations.
+          </p>
+          {available ? (
+            <form method="post" enctype="multipart/form-data">
+              <label for="month">
+                Month shown on the planner
+                <input
+                  type="month"
+                  id="month"
+                  name="month"
+                  min="2020-01"
+                  max="2099-12"
+                  required
+                  aria-describedby="month-hint"
+                />
+              </label>
+              <p class="hint" id="month-hint">
+                Choose the month and year yourself. Unclear appointments are
+                left out rather than guessed.
+              </p>
+              <label for="defaultMinutes">
+                Duration to review when not written (minutes)
+                <select
+                  id="defaultMinutes"
+                  name="defaultMinutes"
+                  required
+                  aria-describedby="duration-hint"
+                >
+                  {IMPORT_DURATIONS.map((minutes) => (
+                    <option value={minutes} selected={minutes === 180}>
+                      {minutes} minutes
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <p class="hint" id="duration-hint">
+                This is your chosen fallback, not an AI estimate. It is used
+                only when no duration is written. You can correct each draft
+                before saving.
+              </p>
+              <label for="photo">
+                Planner photo
+                <input
+                  type="file"
+                  id="photo"
+                  name="photo"
+                  accept="image/jpeg,image/png,image/webp"
+                  required
+                  aria-describedby="photo-hint"
+                />
+              </label>
+              <p class="hint" id="photo-hint">
+                One JPEG, PNG or WebP, up to 512 KB. At most 20 appointments per
+                photo. There are two photo reads per day across this dashboard;
+                unsuccessful reads also count.
+              </p>
+              <button type="submit">Read photo and review drafts</button>
+            </form>
+          ) : (
+            <p class="notice">
+              The photo reader has not been enabled. You can still enter
+              cleanings by hand.
+            </p>
+          )}
+        </>
+      )
+    )}
+    <p>
+      <a href="/calendar/edit">Add a cleaning by hand</a>
+    </p>
+  </div>
+</PageLayout>
+
+<style>
+  .import-page {
+    max-width: 42rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  label {
+    display: block;
+    margin: 1.25rem 0 0.4rem;
+    font-weight: 600;
+  }
+  input,
+  select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin-top: 0.4rem;
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--surface-solid);
+    font: inherit;
+  }
+  input::file-selector-button {
+    min-height: 44px;
+    margin-right: 0.5rem;
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 0.4rem 0.6rem;
+    background: var(--surface-soft);
+    color: var(--accent);
+    font: inherit;
+  }
+  button {
+    min-height: 44px;
+    padding: 0.7rem 1rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--surface-solid);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .notice {
+    padding: 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-soft);
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .drafts {
+    display: grid;
+    gap: 1rem;
+    list-style-position: inside;
+    padding: 0;
+  }
+  .drafts li {
+    min-width: 0;
+    padding: 1.2rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface-soft);
+  }
+  .drafts li::marker {
+    color: var(--muted);
+  }
+  .saved {
+    color: var(--muted);
+  }
+  .action {
+    padding: 0.4rem 0.8rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+  }
+</style>

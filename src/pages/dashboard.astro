@@ -1,0 +1,355 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../layouts/PageLayout.astro';
+import DayPlan from '../components/DayPlan.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../account/actions';
+import {
+  localDay,
+  addDays,
+  nextMonth,
+  listVisits,
+  homeZip,
+  asStop,
+  longDay,
+  clock,
+  type Visit,
+} from '../account/calendar';
+import { listClients } from '../account/clients';
+import {
+  listBusinessRecords,
+  businessTotals,
+} from '../account/business-records';
+import { listBlocks, blocksOn, type TimeBlock } from '../account/schedule';
+import { planDay } from '../account/route';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+const today = localDay();
+let visits: Visit[] = [];
+let blocks: TimeBlock[] = [];
+let clients = 0;
+let home = '';
+let net = 0;
+let miles = 0;
+let failed = false;
+try {
+  const db = bindings.ACCOUNTS!;
+  const data = await Promise.all([
+    listVisits(db, today, addDays(today, 6)),
+    listClients(db),
+    listBlocks(db, today, addDays(today, 6)),
+    homeZip(db),
+    listBusinessRecords(
+      db,
+      `${today.slice(0, 7)}-01`,
+      addDays(`${nextMonth(today.slice(0, 7))}-01`, -1),
+    ),
+  ]);
+  visits = data[0];
+  clients = data[1].length;
+  blocks = data[2];
+  home = data[3];
+  const actual = businessTotals(data[4]).actual;
+  net = actual.net;
+  miles = actual.miles_tenths / 10;
+} catch {
+  failed = true;
+  Astro.response.status = 503;
+  console.error('Business dashboard could not be opened.');
+}
+const day = planDay(
+  visits.filter((visit) => visit.on === today).map(asStop),
+  home,
+);
+const money = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+});
+const tools = [
+  ['📅', 'Calendar', 'Your recurring cleanings, month by month.', '/calendar'],
+  [
+    '👥',
+    'Client directory',
+    'Contact details, rates and scheduling preferences.',
+    '/clients',
+  ],
+  [
+    '🧭',
+    'Schedule assistant',
+    'Compare recurring dates and added driving.',
+    '/calendar/assistant',
+  ],
+  [
+    '🚗',
+    'Route plan',
+    'Today’s visits, drive estimates and order suggestions.',
+    '/calendar/day',
+  ],
+  [
+    '🧾',
+    'Money & mileage',
+    'Planned and actual records, plus a fuel calculator.',
+    '/business',
+  ],
+  [
+    '🌴',
+    'Personal time',
+    'Appointments, holidays and unavailable days.',
+    '/calendar/blocks',
+  ],
+  [
+    '📷',
+    'Import your planner',
+    'Read a photo with Cloudflare AI, then review every visit.',
+    '/calendar/import',
+  ],
+  [
+    '🍎',
+    'Apple calendar',
+    'Read your connected calendar alongside your cleanings.',
+    '/calendar/apple',
+  ],
+];
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Business dashboard | Cleaning by Cassi"
+  description="Your private Cleaning by Cassi workspace."
+  noindex
+>
+  <div class="dashboard">
+    <p class="eyebrow">Cleaning by Cassi · Private business dashboard</p>
+    <div class="heading">
+      <h1>Your day, a little clearer.</h1>
+      <a class="primary" href="/calendar/edit">
+        Add a cleaning
+      </a>
+    </div>
+    <p class="lead">
+      Hi, {owner.name}. Keep your clients, calendar and business records
+      together.
+    </p>
+    {failed ? (
+      <p role="alert">
+        Your dashboard couldn’t be opened. Please try again soon.{' '}
+        <a href="/calendar">Open the calendar</a>.
+      </p>
+    ) : (
+      <>
+        <dl class="stats">
+          <div>
+            <dt>Active clients</dt>
+            <dd>{clients}</dd>
+          </div>
+          <div>
+            <dt>Cleanings &amp; Apple events · next 7 days</dt>
+            <dd>{visits.length}</dd>
+          </div>
+          <div>
+            <dt>Recorded net · this month</dt>
+            <dd>{money.format(net / 100)}</dd>
+          </div>
+          <div>
+            <dt>Actual miles recorded · this month</dt>
+            <dd>{miles.toFixed(1)}</dd>
+          </div>
+        </dl>
+        <section class="today" aria-labelledby="today-title">
+          <div class="section-heading">
+            <h2 id="today-title">{longDay(today)}</h2>
+            <a href="/calendar/day">Open day plan →</a>
+          </div>
+          {day.stops.length ? (
+            <DayPlan plan={day} />
+          ) : (
+            <p>No cleanings or Apple events booked today.</p>
+          )}
+          {blocksOn(blocks, today).length > 0 && (
+            <div class="time-off">
+              <h3>Personal &amp; unavailable time</h3>
+              <ul>
+                {blocksOn(blocks, today).map((block) => (
+                  <li>
+                    <strong>{block.title}</strong> · {clock(block.start_time)} ·{' '}
+                    {block.minutes} minutes
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      </>
+    )}
+    <nav class="tools" aria-label="Business tools">
+      {tools.map(([emoji, title, description, href]) => (
+        <a href={href}>
+          <span class="icon" aria-hidden="true">
+            {emoji}
+          </span>
+          <h2>{title}</h2>
+          <p>{description}</p>
+          <span class="arrow" aria-hidden="true">
+            ↗
+          </span>
+        </a>
+      ))}
+    </nav>
+    <p class="hint">
+      Drive times are estimates from ZIP codes, not street-by-street routes.
+      Recorded net includes only entries you save; it isn’t take-home pay or a
+      tax calculation. Calendar suggestions never move appointments
+      automatically.
+    </p>
+    <a href="/account">Manage your sign-in and devices</a>
+  </div>
+</PageLayout>
+<style>
+  .dashboard {
+    max-width: 70rem;
+    margin: auto;
+  }
+  .eyebrow {
+    color: var(--accent);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .heading,
+  .section-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    flex-wrap: wrap;
+  }
+  h1 {
+    font-size: clamp(2.4rem, 6vw, 4.2rem);
+    max-width: 35rem;
+  }
+  h2 {
+    font-size: 1.7rem;
+  }
+  h3 {
+    font-size: 1.25rem;
+  }
+  .lead {
+    color: var(--muted);
+    max-width: 42rem;
+  }
+  .primary {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    border-radius: 28px;
+    background: #6f14d9;
+    color: #fff;
+    padding: 0.5rem 1.5rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 2rem 0;
+  }
+  .stats div {
+    padding: 1.2rem;
+    border: 1px solid var(--border);
+    background: var(--brand-gradient-soft);
+    border-radius: 20px;
+  }
+  .stats dt {
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+  .stats dd {
+    margin: 0.4rem 0 0;
+    font-size: 1.7rem;
+    font-weight: 700;
+    overflow-wrap: anywhere;
+  }
+  .today {
+    border: 1px solid var(--border);
+    border-radius: 24px;
+    padding: clamp(1rem, 3vw, 2rem);
+    background: var(--surface-solid);
+  }
+  .section-heading {
+    margin-bottom: 1rem;
+  }
+  .time-off {
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+    margin-top: 1rem;
+  }
+  .tools {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    margin: 2rem 0;
+  }
+  .tools a {
+    position: relative;
+    display: block;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    padding: 1.5rem;
+    color: var(--ink);
+    background: var(--surface-soft);
+    text-decoration: none;
+  }
+  .tools a:hover {
+    border-color: var(--accent);
+  }
+  .tools h2 {
+    margin: 0.6rem 0;
+  }
+  .tools p {
+    color: var(--muted);
+    margin: 0;
+  }
+  .icon {
+    font-size: 1.8rem;
+  }
+  .arrow {
+    position: absolute;
+    right: 1.5rem;
+    top: 1.5rem;
+    color: var(--accent);
+    font-size: 1.4rem;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 4px;
+  }
+  @media (max-width: 760px) {
+    .stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (max-width: 480px) {
+    .tools {
+      grid-template-columns: 1fr;
+    }
+    .stats div {
+      padding: 0.85rem;
+    }
+    .stats dd {
+      font-size: 1.45rem;
+    }
+  }
+</style>
