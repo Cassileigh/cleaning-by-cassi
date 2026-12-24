@@ -63,7 +63,7 @@ export function zipOf(address: string) {
 function position(place: string): readonly [number, number] | null {
   if (place === HOME_BASE.name) return HOME_BASE.position;
   const zip = zipOf(place);
-  return zip && table[zip];
+  return zip ? table[zip] : null;
 }
 
 export function driveMinutes(from: string, to: string): number | null {
