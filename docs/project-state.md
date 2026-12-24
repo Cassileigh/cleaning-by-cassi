@@ -4,7 +4,14 @@ Updated December 23, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 24 Face ID — release pending
+## December 24 shared point field — unused here
+
+AlienX redesigned its Home and Start a project pages. The engines
+`public/point-field.js` and `public/tile-shuffle.js` and their test are shared, so this
+site carries the same bytes; no page here loads them. The shared confirmation test now
+picks AlienX's project type from buttons. Adoption: adapted.
+
+## December 24 Face ID — verified
 
 Owner request. `/account` can add and use passkeys: Face ID, fingerprint or a device PIN.
 `src/passkey-engine.ts` and `public/passkey-engine.js` are shared engines, so AlienX
@@ -17,16 +24,19 @@ sample scored 0.84 (minimum 0.85): its trace shows one 509 ms layout with 17 ms 
 so 490 ms was waiting. Locally, unread fonts slowed that layout from about 58 to 74 ms and
 reading them first removed the difference. The disk wait on the runner is therefore the
 likely cause, not a proven one. Budgets, sample count and retry rules are unchanged.
+[PR #179](https://github.com/Cassileigh/cleaning-by-cassi/pull/179) merged as
+`afae0f1ed17ae8fe59ccc4678794e9fcc06e8c19`; Smoke and Integrity passed and both hosts
+served it. A real Face ID sign-in awaits an owner.
 
-## December 24 home base — release pending
+## December 24 home base — verified
 
 Owner request: use the starting place the site already names. The planner now starts and
 ends each day at Stone Toad in Menasha, the landmark printed on `service-area-map.webp`,
 unless an owner picks another ZIP code. Its position is about three miles from the center
 of its ZIP code, so the landmark itself is used.
-Adoption: site-only.
+Adoption: site-only. Released with PR #179.
 
-## December 24 Apple calendar — release pending
+## December 24 Apple calendar — verified
 
 Owner approved reading an Apple calendar through a share link. `/calendar/apple` connects
 one published iCloud calendar and its visits join the month, day plan and suggestions,
@@ -34,7 +44,8 @@ read-only. See the [contract](quote-security-contract.md#private-calendar). Migr
 `0004_apple_calendar.sql` adds one empty table before merge. Adoption: the reader
 `src/calendar-feed.ts`, its test and a corrected `cloudflare.config.ts` comment are shared
 with a linked AlienX change; the page and storage are site-only. No real Apple calendar
-has been read yet; that needs an owner's link.
+has been read yet; that needs an owner's link. PR #176 merged as `986a684`; its build
+timed out, so #179 delivered it.
 
 ## December 24 less driving — verified
 
