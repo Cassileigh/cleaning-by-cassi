@@ -121,3 +121,13 @@ test('a zigzag day gets a shorter order that really fits', () => {
     null,
   );
 });
+
+test('days can start at the landmark on the public service map', () => {
+  const base = 'Stone Toad, Menasha';
+  // It sits west of its ZIP code's center: nearer Grand Chute, farther from Sherwood.
+  const [west, east] = ['54914', '54169'];
+  assert.ok(route.driveMinutes(base, west) < route.driveMinutes('54952', west));
+  assert.ok(route.driveMinutes(base, east) > route.driveMinutes('54952', east));
+  assert.equal(route.driveMinutes(base, base), 10);
+  assert.ok(route.planDay([stop('A', 540, 60, '54911')], base).out > 0);
+});

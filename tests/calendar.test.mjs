@@ -331,7 +331,7 @@ test('home is kept as a known ZIP code only, and counts toward suggestions', asy
   assert.equal(await save('54956', 'https://example.com'), 403);
   for (const bad of ['1 Test St 54956', '90210', '5495'])
     assert.equal(await save(bad), 'unknown');
-  assert.equal(await app.homeZip(db), '');
+  assert.equal(await app.homeZip(db), 'Stone Toad, Menasha');
   assert.equal(await save('54956'), 'saved');
   assert.equal(await app.homeZip(db), '54956');
   await add({ client: 'A', address: 'x 54301' });
@@ -343,7 +343,7 @@ test('home is kept as a known ZIP code only, and counts toward suggestions', asy
   });
   assert.match(fit.tip, /saves about .* of driving/);
   assert.equal(await save(''), 'saved');
-  assert.equal(await app.homeZip(db), '');
+  assert.equal(await app.homeZip(db), 'Stone Toad, Menasha');
 });
 
 test('Apple visits join the day, survive a bad read, and are never shown twice', async () => {

@@ -210,12 +210,14 @@ test('home and a shorter order show on the day page', async ({ page }) => {
   }
   await page.goto(`${origin}/calendar/day?on=2027-03-11`);
   await expect(page.locator('.shorter')).toContainText('of driving');
-  await page.getByLabel('Home ZIP code').fill('90210');
+  await expect(page.getByText('Leave home by')).toBeVisible();
+  await page.getByText('Starting from Stone Toad, Menasha').click();
+  await page.getByLabel('Start from another ZIP code').fill('90210');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('#home-hint')).toContainText('within about 75');
-  await page.getByLabel('Home ZIP code').fill('54956');
+  await page.getByLabel('Start from another ZIP code').fill('54956');
   await page.getByRole('button', { name: 'Save' }).click();
-  await expect(page.getByText('Leave home by')).toBeVisible();
+  await expect(page.getByText('Starting from 54956')).toBeVisible();
   await expect(page.getByText('Back home about')).toBeVisible();
 });
 

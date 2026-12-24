@@ -91,9 +91,9 @@ hour or a 45-minute drive holds the save, offers better times and nearby days, a
 allows "Save it anyway". The goal is less time in the car: choices
 are ranked by the driving they add to the whole day, and a workable time is also held
 when another saves 10 minutes or more, or when it means a trip for one client while
-another day is already nearby. `/calendar/day` suggests a shorter visiting order. An
-owner may save a home ZIP code (`planner`, never a street address) so trips from home
-and back count. Repeats are checked 90 days ahead. Drive times are estimates
+another day is already nearby. `/calendar/day` suggests a shorter visiting order. Days
+start and end at the public starting landmark on the service map (`HOME_BASE` in
+`src/consts.ts`). An owner may choose another ZIP code (`planner`, never a street address). Repeats are checked 90 days ahead. Drive times are estimates
 between ZIP code centers in `src/account/zip-places.json`, taken from the public-domain
 2025 U.S. Census ZCTA Gazetteer within 75 miles of Menasha. Client addresses are never
 sent to a map service; Directions opens Apple Maps only when someone taps it.
