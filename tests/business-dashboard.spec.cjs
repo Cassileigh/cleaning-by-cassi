@@ -735,6 +735,82 @@ test('the whole-month plan moves a client only after it is approved', async ({
   await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
 });
 
+test('a visit is moved by dragging or by Move, and only after review', async ({
+  page,
+}) => {
+  // Next week, Monday to Sunday, so no day has passed.
+  const now = Date.now();
+  const monday = now + (7 - ((new Date(now).getUTCDay() + 6) % 7)) * 86_400_000;
+  const day = (count) =>
+    new Date(monday + count * 86_400_000).toISOString().slice(0, 10);
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+    const add = db.prepare(
+      "INSERT INTO cleanings (id,client,starts_on,start_time,minutes,repeats,created_at,updated_at) VALUES (?,?,?,'09:00',120,'none',0,0)",
+    );
+    add.run(9101, 'Move Home One', day(0));
+    add.run(9102, 'Move Home Two', day(2));
+  } finally {
+    db.close();
+  }
+  const where = () =>
+    read('SELECT id, starts_on FROM cleanings ORDER BY id').map(
+      ({ id, starts_on }) => `${id} ${starts_on}`,
+    );
+  const start = [`9101 ${day(0)}`, `9102 ${day(2)}`];
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await owner(page);
+
+  // Dropping on the same day does nothing; on a busy day it shows the clash.
+  await visit(page, `/calendar/week?on=${day(0)}`);
+  const one = page.locator('[data-drag-to*="id=9101"]');
+  await one.dragTo(page.locator(`[data-drop="${day(0)}"] h2`));
+  await expect(page).toHaveURL(/\/calendar\/week/);
+  await one.dragTo(page.locator(`[data-drop="${day(2)}"] h2`));
+  await expect(page).toHaveURL(
+    new RegExp(`/calendar/edit\\?id=9101.*proposedDate=${day(2)}`),
+  );
+  await expect(page.locator('.warn').first()).toContainText('overlap');
+  await expect(page.getByText('Not saved yet.')).toBeVisible();
+  expect(where()).toEqual(start);
+
+  // The month works the same way, and Save is what moves it.
+  await visit(page, `/calendar?month=${day(0).slice(0, 7)}`);
+  await one.dragTo(page.locator(`[data-drop="${day(1)}"]`));
+  await expect(page).toHaveURL(new RegExp(`proposedDate=${day(1)}`));
+  expect(where()).toEqual(start);
+  await page.locator('.fit .actions button').click();
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  expect(where()).toEqual([`9101 ${day(1)}`, start[1]]);
+
+  // The same move with the keyboard alone, carried into another week.
+  await visit(page, `/calendar/week?on=${day(0)}`);
+  await page.getByRole('link', { name: /^Move Move Home Two/ }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('Moving Move Home Two');
+  await expect(page.locator(`[data-drop="${day(1)}"]`)).toContainText(
+    'clashes',
+  );
+  await expect(page.locator(`[data-drop="${day(3)}"]`)).toContainText(
+    'looks open',
+  );
+  await page.getByRole('link', { name: 'Next week →' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('status')).toContainText('Moving Move Home Two');
+  await page
+    .locator(`[data-drop="${day(9)}"]`)
+    .getByRole('link', { name: /^Move here/ })
+    .focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(day(9));
+  expect(where()[1]).toBe(start[1]);
+  await page.locator('.fit .actions button').click();
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  expect(where()[1]).toBe(`9102 ${day(9)}`);
+});
+
 for (const width of [320, 1440])
   for (const colorScheme of ['light', 'dark']) {
     test(`private workspace fits ${width}px in ${colorScheme} with accessible real controls`, async ({
@@ -744,8 +820,10 @@ for (const width of [320, 1440])
       await page.setViewportSize({ width, height: 900 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.addInitScript({ content: axe.source });
+      const [last] = read('SELECT id, starts_on FROM cleanings LIMIT 1');
       for (const path of [
         '/dashboard',
+        `/calendar/week?on=${last.starts_on}&move=${last.id}&from=${last.starts_on}`,
         '/clients?archived=1',
         `/clients/edit?id=${clientId}`,
         '/business?from=2027-03-01&to=2027-03-31',

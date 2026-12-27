@@ -4,7 +4,22 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 client payments — release pending
+## December 27 drag to reschedule — release pending
+
+A visit can be dragged to another day on the month or week, or moved with Move in the week.
+Either way opens the booking form already checked for clashes; nothing changes until Save.
+Moving a client who always keeps their weekday now warns first. Also fixed: checking one visit
+of a repeating booking and then choosing "This and later visits" ended the repeat, because the
+form came back set to "Just once". No production visit was affected; none were booked yet.
+Not yet tried by hand on a real iPhone or iPad.
+
+## December 27 client payments — verified
+
+[PR #198](https://github.com/Cassileigh/cleaning-by-cassi/pull/198) merged as
+`0ff849d572cfc50dea712dee9213e361e0205cc9`. The first Workers Build reached the 12-minute CI
+wait and was retried once after approval. The first Smoke run failed while the earlier release
+was still served; its re-run, Integrity and `/api/release` on both hostnames passed. Not yet
+used with real clients.
 
 A money or mileage record can belong to a client. A client's profile shows completed visits at
 each booking's price, payments received, and what is still owed or paid ahead. "Record a

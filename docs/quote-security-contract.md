@@ -133,7 +133,13 @@ removes the client's coming visits here and keeps past ones. Nothing is written 
 
 A client's `flexibility` is `fixed` (same day and time), `day` (same weekday), `time` (same
 time) or `flexible`. New regulars start `fixed`. No suggestion moves a `fixed` or `day` client
-to another weekday; an owner can still edit a booking by hand.
+to another weekday. An owner can still move one by hand, after a warning that names the day.
+
+A visit is moved by dragging it to another day on the month or week, or with Move in the week,
+which works by keyboard and touch without scripts. Both are plain links to `/calendar/edit` with
+a `proposedDate`; that read-only page has already checked the day, and only its Save writes.
+Apple and completed visits can't be moved, and past days don't accept one. The shared
+`public/drag-engine.js` holds no calendar rules.
 
 An address with no known ZIP code uses its town's center from `src/account/town-places.json`
 (2025 U.S. Census place and county subdivision Gazetteers, same radius), only when the town

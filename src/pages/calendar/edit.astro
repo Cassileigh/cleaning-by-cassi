@@ -15,6 +15,7 @@ import {
   DURATIONS,
   emptyFields,
   findVisit,
+  fitChange,
   knownClients,
   length,
   localDay,
@@ -84,6 +85,21 @@ try {
     fields.date = params.get('proposedDate')!;
   if (Astro.request.method === 'GET' && visit)
     later = params.get('scope') === 'later';
+  // A proposed move arrives already checked, and still waits for Save.
+  if (
+    Astro.request.method === 'GET' &&
+    visit &&
+    (fields.date !== visit.on || fields.time !== visit.start_time)
+  ) {
+    fit = await fitChange(
+      db,
+      visit,
+      fields,
+      visit.repeats !== 'none' && !later,
+      clientId ? await findClient(db, clientId) : null,
+    );
+    held = true;
+  }
   if (Astro.request.method === 'GET' && params.has('draft')) {
     draftToken = params.get('draft')!;
     draftRow = params.get('row') ?? '';

@@ -416,3 +416,68 @@ test('Apple visits join the day, survive a bad read, and are never shown twice',
   assert.equal((await list()).length, 1);
   app.state.now = start;
 });
+
+test('checking one visit first never ends the repeating pattern', async () => {
+  const { add, send, list, visit } = calendar();
+  await add({ repeats: 'weekly', until: '2027-01-26' });
+  const second = await visit('2027-01-12');
+  const looked = await send({
+    ...second,
+    do: 'check',
+    scope: 'one',
+    date: '2027-01-13',
+  });
+  assert.equal(looked.outcome, 'plan');
+  assert.deepEqual(
+    [looked.fields.repeats, looked.fields.until],
+    ['weekly', '2027-01-26'],
+  );
+  // The page sends those fields back when the owner then picks "later".
+  await send({
+    ...looked.fields,
+    do: 'anyway',
+    id: second.id,
+    on: second.on,
+    scope: 'later',
+  });
+  assert.deepEqual(await list(), [
+    '2027-01-05 09:00 Test Home',
+    '2027-01-13 09:00 Test Home',
+    '2027-01-20 09:00 Test Home',
+  ]);
+});
+
+test('moving a promised client asks first, and an owner can still do it', async () => {
+  const { db, add, send, list, visit } = calendar();
+  db.sqlite.exec(
+    "INSERT INTO clients (id,name,flexibility,created_at,updated_at) VALUES (1,'Test Home','fixed',0,0)",
+  );
+  await add({ clientId: '1' });
+  const mine = await visit('2027-01-05');
+  const move = { ...mine, clientId: '1', do: 'save' };
+  const held = await send({ ...move, date: '2027-01-06', time: '10:00' });
+  assert.equal(held.outcome, 'plan');
+  assert.deepEqual(held.fit.problems, [
+    'Test Home is set to always stay on Tuesdays.',
+  ]);
+  assert.deepEqual(await list(), ['2027-01-05 09:00 Test Home']);
+  // Only what was promised is questioned.
+  for (const [flexibility, count] of [
+    ['day', 1],
+    ['time', 0],
+    ['flexible', 0],
+  ]) {
+    db.sqlite.prepare('UPDATE clients SET flexibility = ?').run(flexibility);
+    const { fit } = await send({
+      ...move,
+      do: 'check',
+      date: '2027-01-06',
+      time: '10:00',
+    });
+    assert.equal(fit.problems.length, count, flexibility);
+  }
+  // The same weekday a week later asks nothing.
+  db.sqlite.prepare("UPDATE clients SET flexibility = 'fixed'").run();
+  assert.equal((await send({ ...move, date: '2027-01-12' })).outcome, 'done');
+  assert.deepEqual(await list(), ['2027-01-12 09:00 Test Home']);
+});

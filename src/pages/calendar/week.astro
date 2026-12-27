@@ -8,6 +8,9 @@ import {
 } from '../../account/actions';
 import {
   addDays,
+  asStop,
+  findVisit,
+  homeZip,
   localDay,
   validDay,
   weekday,
@@ -16,7 +19,15 @@ import {
   longDay,
   type Visit,
 } from '../../account/calendar';
-import { listBlocks, blocksOn, type TimeBlock } from '../../account/schedule';
+import { dayStays } from '../../account/month-planner';
+import { findClient } from '../../account/clients';
+import { planDay, plannedProblems } from '../../account/route';
+import {
+  blockProblems,
+  blocksOn,
+  listBlocks,
+  type TimeBlock,
+} from '../../account/schedule';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -29,16 +40,63 @@ const days = Array.from({ length: 7 }, (_, index) => addDays(first, index));
 let visits: Visit[] = [];
 let blocks: TimeBlock[] = [];
 let failed = false;
+let moving: Visit | null = null;
+let gone = false;
+let stays = false;
+let home = '';
+const params = Astro.url.searchParams;
+const today = localDay();
 try {
   [visits, blocks] = await Promise.all([
     listVisits(bindings.ACCOUNTS!, first, days[6]),
     listBlocks(bindings.ACCOUNTS!, first, days[6]),
   ]);
+  if (params.has('move')) {
+    moving = await findVisit(
+      bindings.ACCOUNTS!,
+      params.get('move'),
+      params.get('from'),
+    );
+    if (moving?.completed) moving = null;
+    gone = !moving;
+    if (moving) {
+      home = await homeZip(bindings.ACCOUNTS!);
+      const profile = moving.client_id
+        ? await findClient(bindings.ACCOUNTS!, String(moving.client_id))
+        : null;
+      stays = !!profile && dayStays(profile);
+    }
+  }
 } catch {
   failed = true;
   Astro.response.status = 503;
   console.error('Calendar week could not be read.');
 }
+const editLink = (visit: Visit) =>
+  `/calendar/edit?id=${visit.id}&on=${visit.on}`;
+const week = (day: string, visit = moving) =>
+  `/calendar/week?on=${day}${visit ? `&move=${visit.id}&from=${visit.on}` : ''}`;
+/** Whether the visit being moved could keep its time on this day. */
+const fits = (day: string) => {
+  const plan = planDay(
+    [
+      ...visits
+        .filter(
+          (visit) =>
+            visit.on === day &&
+            !(visit.id === moving!.id && visit.on === moving!.on),
+        )
+        .map(asStop),
+      { ...asStop(moving!), planned: true },
+    ],
+    home,
+  );
+  return (
+    !plannedProblems(plan).some(
+      ({ problem }) => problem === 'overlap' || problem === 'tight',
+    ) && !blockProblems(plan, blocks, day).length
+  );
+};
 ---
 
 <PageLayout
@@ -52,15 +110,37 @@ try {
     <a href="/dashboard">Dashboard</a>
     <a href={`/calendar?month=${on.slice(0, 7)}`}>Month</a>
     <a href={`/calendar/day?on=${on}`}>Day</a>
-    <a href={`/calendar/week?on=${addDays(first, -7)}`}>← Previous week</a>
-    <a href={`/calendar/week?on=${addDays(first, 7)}`}>Next week →</a>
+    <a href={week(addDays(first, -7))}>← Previous week</a>
+    <a href={week(addDays(first, 7))}>Next week →</a>
   </nav>
+  {gone && (
+    <p class="moving" role="status">
+      That visit can’t be moved. It may have changed or been completed.
+    </p>
+  )}
+  {moving && !failed && (
+    <div class="moving">
+      <p role="status">
+        <strong>Moving {moving.client}</strong> from {longDay(moving.on)} at{' '}
+        {clock(moving.start_time)}. Choose a day below. Nothing changes until
+        you review it and save.
+        {stays && ' This client is set to always stay on their weekday.'}
+      </p>
+      <a href={week(on, null)}>Stop moving</a>
+    </div>
+  )}
+  {!moving && !failed && (
+    <p>
+      Drag a cleaning to another day, or choose Move. You review every move
+      before it’s saved.
+    </p>
+  )}
   {failed ? (
     <p role="alert">This week couldn’t be opened. Please try again soon.</p>
   ) : (
     <div class="week">
       {days.map((day) => (
-        <section>
+        <section data-drop={day >= today ? day : undefined}>
           <h2>
             <a href={`/calendar/day?on=${day}`}>{longDay(day)}</a>
           </h2>
@@ -71,9 +151,12 @@ try {
                 <li>
                   <a
                     href={
-                      visit.apple
-                        ? `/calendar/day?on=${day}`
-                        : `/calendar/edit?id=${visit.id}&on=${day}`
+                      visit.apple ? `/calendar/day?on=${day}` : editLink(visit)
+                    }
+                    data-drag-to={
+                      visit.apple || visit.completed
+                        ? undefined
+                        : `${editLink(visit)}&proposedDate=`
                     }
                   >
                     <strong>{visit.client}</strong>
@@ -84,6 +167,15 @@ try {
                       {visit.completed ? ' · Completed' : ''}
                     </span>
                   </a>
+                  {!moving && !visit.apple && !visit.completed && (
+                    <a class="move" href={week(on, visit)}>
+                      Move
+                      <span class="sr-only">
+                        {' '}
+                        {visit.client}, {longDay(day)}
+                      </span>
+                    </a>
+                  )}
                 </li>
               ))}
             {blocksOn(blocks, day).map((block) => (
@@ -100,13 +192,31 @@ try {
           </ul>
           {!visits.some((visit) => visit.on === day) &&
             !blocksOn(blocks, day).length && <p>Nothing booked.</p>}
-          <a class="add" href={`/calendar/edit?date=${day}`}>
-            Add a cleaning
-          </a>
+          {!moving ? (
+            <a class="add" href={`/calendar/edit?date=${day}`}>
+              Add a cleaning
+            </a>
+          ) : day === moving.on ? (
+            <p>It’s here now.</p>
+          ) : day < today ? (
+            <p>This day has passed.</p>
+          ) : (
+            <a class="add" href={`${editLink(moving)}&proposedDate=${day}`}>
+              <span>
+                Move here<span class="sr-only">, {longDay(day)}</span>
+                <small>
+                  {fits(day)
+                    ? `${clock(moving.start_time)} looks open`
+                    : `${clock(moving.start_time)} clashes; you’ll see other times`}
+                </small>
+              </span>
+            </a>
+          )}
         </section>
       ))}
     </div>
   )}
+  <script is:inline src="/drag-engine.js"></script>
 </PageLayout>
 <style>
   h1 {
@@ -163,6 +273,30 @@ try {
   }
   .add {
     font-weight: 700;
+  }
+  .add small {
+    display: block;
+    color: var(--muted);
+    font-weight: 400;
+  }
+  li .move {
+    display: inline-flex;
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .moving {
+    margin: 1rem 0;
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
+  .moving p {
+    margin: 0;
+  }
+  [data-drop-over] {
+    outline: 3px dashed var(--accent);
+    outline-offset: 2px;
   }
   a:focus-visible {
     outline: 3px solid var(--site-focus);

@@ -38,6 +38,15 @@ const STEP_DAYS: Record<string, number> = {
   'every-2-weeks': 14,
   'every-4-weeks': 28,
 };
+const DAY_NAMES = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
 export const DURATIONS = Array.from(
   { length: 24 },
   (_, index) => (index + 1) * 30,
@@ -505,6 +514,43 @@ export async function fitVisit(
   return { plan, problems, tip, sameDay, otherDays };
 }
 
+/** Says so when a change leaves the weekday an owner promised a client. */
+export function promiseProblems(
+  profile: Client | null | undefined,
+  visit: Visit,
+  date: string,
+) {
+  if (!profile || !['fixed', 'day'].includes(profile.flexibility)) return [];
+  const day = profile.preferred_day ?? weekday(visit.on);
+  return weekday(date) === day || weekday(date) === weekday(visit.on)
+    ? []
+    : [`${profile.name} is set to always stay on ${DAY_NAMES[day]}s.`];
+}
+
+/** How a changed visit fits, leaving out the visits it would replace. */
+export async function fitChange(
+  db: Database,
+  visit: Visit | null,
+  fields: Fields,
+  onlyThis: boolean,
+  profile?: Client | null,
+  today = localDay(),
+): Promise<Fit> {
+  const fit = await fitVisit(
+    db,
+    onlyThis ? { ...fields, repeats: 'none', until: '' } : fields,
+    (other) =>
+      !!visit &&
+      other.id === visit.id &&
+      (onlyThis ? other.on === visit.on : other.on >= visit.on),
+    today,
+    profile,
+  );
+  if (visit)
+    fit.problems.unshift(...promiseProblems(profile, visit, fields.date));
+  return fit;
+}
+
 export async function knownClients(db: Database) {
   const { results } = await db
     .prepare(
@@ -644,6 +690,15 @@ export async function changeCalendar(
   // A tapped suggestion carries its own day and time.
   const [, day, time] = /^(\S+) (\S+)$/.exec(value('use')) ?? [];
   if (day) Object.assign(fields, { date: day, time });
+  // Choosing "later" after a look at one visit must not end the whole pattern.
+  const shown = () =>
+    onlyThis
+      ? {
+          ...fields,
+          repeats: visit!.repeats,
+          until: visit!.repeats_until ?? '',
+        }
+      : fields;
   if (onlyThis) fields.repeats = 'none';
   if (fields.repeats === 'none') fields.until = '';
   const problems = validateFields(fields, RULES) as (keyof Fields)[];
@@ -658,7 +713,7 @@ export async function changeCalendar(
   if (problems.length)
     return {
       outcome: 'check',
-      fields,
+      fields: shown(),
       problems,
       later,
       clientId: profileId,
@@ -678,15 +733,13 @@ export async function changeCalendar(
     if (known) Object.assign(fields, known);
   }
   if (value('do') !== 'anyway') {
-    const fit = await fitVisit(
+    const fit = await fitChange(
       db,
+      visit,
       fields,
-      (other) =>
-        !!visit &&
-        other.id === visit.id &&
-        (onlyThis ? other.on === visit.on : other.on >= visit.on),
-      localDay(now),
+      onlyThis,
       profile,
+      localDay(now),
     );
     const asked = value('do') !== 'save';
     // Fixing a phone number or note shouldn't reopen the question of when to go.
@@ -699,7 +752,7 @@ export async function changeCalendar(
     if (asked || fit.problems.length || (moved && fit.tip))
       return {
         outcome: 'plan',
-        fields,
+        fields: shown(),
         fit,
         held: !asked,
         later,
