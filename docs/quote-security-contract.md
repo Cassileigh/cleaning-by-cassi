@@ -186,8 +186,12 @@ Every row needs individual review/save. Photos are not stored; expired rows are 
 removed on the next successful import. Model output and photos are never logged.
 
 The shared Worker optionally declares `PLANNER_AI` and text `AI_ENABLED` from boolean
-`worker.plannerAi.enabled`. False keeps it inactive. Activation requires account/usage
-verification and owner model-license acceptance. The two-call cap is not an account-wide
+`worker.plannerAi.enabled`. False keeps it inactive; it is now on. Only one complete text
+answer is accepted; tool calls, cut-off answers and other shapes are refused.
+`public/planner-photo.js` redraws the chosen photo on the device, which brings it under the
+upload limit and drops its location; the server still checks type and size itself. A draft
+name matching exactly one active profile prefills that profile for the owner to review.
+The two-call cap is not an account-wide
 free-usage guarantee. No Google routing, separate agent service or paid AI SDK is provisioned.
 
 Private redirects explicitly retain no-store headers. Astro/Vite local previews disable

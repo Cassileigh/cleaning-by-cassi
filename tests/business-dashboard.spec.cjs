@@ -437,6 +437,7 @@ test('a synthetic photo draft is reviewed before booking and cannot be saved twi
   await expect(page.getByLabel('Client', { exact: true })).toHaveValue(
     'Synthetic photo draft',
   );
+  await expect(page.getByLabel(/^Client profile/)).toHaveValue('');
   await page
     .locator('#cleaning > .actions')
     .getByRole('button', { name: 'See how it fits', exact: true })
@@ -528,6 +529,52 @@ test('monthly suggestions open the review form without booking anything', async 
   expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
 });
 
+test('a big phone photo is made small before it leaves the device', async ({
+  page,
+}) => {
+  await owner(page);
+  await visit(page, '/calendar/import');
+  // A noisy 4000 by 3000 picture, well over the upload limit on its own.
+  const big = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext('2d');
+    for (let index = 0; index < 60_000; index++) {
+      context.fillStyle = `hsl(${(index * 47) % 360} 60% 60%)`;
+      context.fillRect((index * 137) % 4000, (index * 91) % 3000, 24, 24);
+    }
+    const blob = await new Promise((done) =>
+      canvas.toBlob(done, 'image/jpeg', 0.95),
+    );
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = '';
+    for (let start = 0; start < bytes.length; start += 8192)
+      text += String.fromCharCode(...bytes.subarray(start, start + 8192));
+    return btoa(text);
+  });
+  const buffer = Buffer.from(big, 'base64');
+  expect(buffer.length).toBeGreaterThan(1024 * 1024);
+  await page
+    .getByLabel(/^Planner photo/)
+    .setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(page.getByText('Your photo is ready.')).toBeVisible();
+  const sent = await page.locator('#photo').evaluate((input) => ({
+    name: input.files[0].name,
+    type: input.files[0].type,
+    size: input.files[0].size,
+  }));
+  expect(sent).toMatchObject({ name: 'planner.jpg', type: 'image/jpeg' });
+  expect(sent.size).toBeLessThanOrEqual(512 * 1024);
+  await page.getByLabel(/^Planner photo/).setInputFiles({
+    name: 'broken.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('not a picture'),
+  });
+  await expect(page.getByText(/couldn’t be opened/)).toBeVisible();
+  await expect(page.locator('#photo')).toHaveValue('');
+});
+
 test('the whole-month plan moves a client only after it is approved', async ({
   page,
 }) => {
@@ -615,12 +662,7 @@ for (const width of [320, 1440])
             fullPage: true,
           });
         if (path === '/calendar/import') {
-          await expect(
-            page.getByText('The photo reader has not been enabled.', {
-              exact: false,
-            }),
-          ).toBeVisible();
-          await expect(page.locator('input[type="file"]')).toHaveCount(0);
+          await expect(page.getByLabel(/^Planner photo/)).toBeVisible();
         }
       }
     });

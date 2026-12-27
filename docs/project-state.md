@@ -4,6 +4,12 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 27 planner photo reader — release pending
+
+The reader now uses Gemma 4 and is switched on. Phone photos are made smaller on the device
+first, and an exact client name brings in that profile. See the release runbook for the one
+synthetic test done. No real planner has been read yet.
+
 ## December 27 whole-month driving plan — release pending
 
 `/calendar/assistant` now plans every client's repeating visits together over the next four

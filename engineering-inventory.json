@@ -214,6 +214,10 @@
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
     },
+    "public/planner-photo.js": {
+      "kind": "site-asset",
+      "reason": "Cleaning-only planner photo preparation: shrinks a photo on the device and drops its location before upload."
+    },
     "public/quote-form.js": {
       "kind": "adapter",
       "reason": "Quote fields, challenge action, response/error copy, FormData encoder and form/receipt selectors for shared client engines.",

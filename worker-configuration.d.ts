@@ -6,7 +6,7 @@ interface __BaseEnv_Env {
 	ASSETS: Fetcher;
 	ACCOUNTS: D1Database;
 	PLANNER_AI: Ai;
-	AI_ENABLED: "false";
+	AI_ENABLED: "true";
 	TURNSTILE_HOSTNAMES: "cleaningbycassi.com,www.cleaningbycassi.com";
 }
 declare namespace Cloudflare {
