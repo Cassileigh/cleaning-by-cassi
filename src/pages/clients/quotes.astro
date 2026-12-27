@@ -1,0 +1,361 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  addDays,
+  clock,
+  localDay,
+  longDay,
+  length,
+  weekday,
+} from '../../account/calendar';
+import { listClients, type Client } from '../../account/clients';
+import {
+  askedRepeat,
+  deleteQuoteRequest,
+  KEEP_DAYS,
+  listQuoteRequests,
+  sameContact,
+  suggestDays,
+  USUAL_MINUTES,
+  type QuoteRequest,
+  type Suggestion,
+} from '../../account/quote-requests';
+import type { DayChoice } from '../../account/new-client-days';
+import { span } from '../../account/route';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+let requests: QuoteRequest[] = [];
+let clients: Client[] = [];
+let days = new Map<number, Suggestion>();
+let failed = false;
+try {
+  const db = bindings.ACCOUNTS!;
+  if (Astro.request.method === 'POST') {
+    const status = await deleteQuoteRequest(db, owner.id, Astro.request);
+    return status === 303
+      ? privateRedirect('/clients/quotes?deleted=1', 303)
+      : new Response('This form could not be accepted.', {
+          status,
+          headers: { 'Cache-Control': 'no-store' },
+        });
+  }
+  [requests, clients] = await Promise.all([
+    listQuoteRequests(db),
+    listClients(db, true),
+  ]);
+  days = await suggestDays(db, requests);
+} catch {
+  console.error('Quote requests could not be opened.');
+  failed = true;
+  Astro.response.status = 503;
+}
+const waiting = requests.filter(({ client_id }) => !client_id);
+const kept = requests.filter(({ client_id }) => client_id);
+const names = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const received = (request: QuoteRequest) => localDay(request.received_at);
+const start = (request: QuoteRequest, choice: DayChoice) =>
+  `/clients/edit?${new URLSearchParams({
+    quote: String(request.id),
+    starts: choice.starts,
+    time: choice.time,
+    minutes: String(USUAL_MINUTES),
+    frequency: askedRepeat(request) ?? 'every-2-weeks',
+  })}`;
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Quote requests | Cleaning by Cassi"
+  description="Private Cleaning by Cassi quote requests."
+  noindex
+>
+  <div class="page">
+    <h1>Quote requests</h1>
+    <p>
+      New requests from the website, with days that would fit. Each copy is
+      deleted {KEEP_DAYS} days after it arrives, and your email keeps its own.
+      Nobody becomes a client until you save their profile.
+    </p>
+    {Astro.url.searchParams.get('deleted') === '1' && !failed && (
+      <p class="notice" role="status">
+        Request deleted.
+      </p>
+    )}
+    {failed ? (
+      <p class="notice" role="alert">
+        Quote requests can’t be opened right now. They are still in your email.
+      </p>
+    ) : (
+      <>
+        {!waiting.length && <p>No requests are waiting right now.</p>}
+        {waiting.length > 0 && (
+          <ul class="requests">
+            {waiting.map((request) => {
+              const found = days.get(request.id);
+              const repeats = askedRepeat(request);
+              const known = sameContact(request, clients);
+              return (
+                <li>
+                  <h2>{request.name}</h2>
+                  <p class="hint">
+                    Received {longDay(received(request))} · kept until{' '}
+                    {longDay(addDays(received(request), KEEP_DAYS))}
+                  </p>
+                  <p class="contact">
+                    {request.phone && (
+                      <a href={`tel:${request.phone.replace(/[^\d+]/g, '')}`}>
+                        {request.phone}
+                      </a>
+                    )}
+                    <a href={`mailto:${request.email}`}>{request.email}</a>
+                  </p>
+                  {request.address && <p>{request.address}</p>}
+                  {known.map((client) => (
+                    <p class="notice">
+                      Same contact details as{' '}
+                      <a href={`/clients/edit?id=${client.id}`}>
+                        {client.name}
+                      </a>
+                      {!client.active && ' (archived)'}. You may not need a new
+                      profile.
+                    </p>
+                  ))}
+                  {request.answers.length > 0 && (
+                    <details>
+                      <summary>What they asked for</summary>
+                      <dl>
+                        {request.answers.map(([question, answer]) => (
+                          <div>
+                            <dt>{question}</dt>
+                            <dd>{answer}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </details>
+                  )}
+                  <h3>Days that fit best</h3>
+                  {found?.choices.length ? (
+                    <>
+                      <ol>
+                        {found.choices.map((choice) => (
+                          <li>
+                            <a href={start(request, choice)}>
+                              {repeats === 'none'
+                                ? longDay(choice.starts)
+                                : `${names[weekday(choice.starts)]}s, from ${longDay(choice.starts)}`}{' '}
+                              at {clock(choice.time)}
+                              <span class="sr-only"> for {request.name}</span>
+                            </a>
+                            <span class="hint">
+                              {choice.added > 0
+                                ? `Adds about ${span(choice.added)} of driving`
+                                : 'Adds no driving'}
+                              {!choice.known && ', as a rough guess'}
+                              {choice.clashes.length > 0 &&
+                                `. Clashes on ${choice.clashes.map(longDay).join(' and ')}`}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                      <p class="hint">
+                        Worked out for {found.place} with a{' '}
+                        {length(USUAL_MINUTES)} visit
+                        {repeats
+                          ? ''
+                          : ' every 2 weeks, because they weren’t sure how often'}
+                        . Drives are estimates, not real routes.
+                      </p>
+                    </>
+                  ) : (
+                    <p>
+                      {found
+                        ? 'No weekday has room as it is.'
+                        : 'There’s no ZIP code or town here to work from.'}{' '}
+                      <a href="/calendar/new-client">Find the best days</a>
+                    </p>
+                  )}
+                  <div class="actions">
+                    <a class="use" href={`/clients/edit?quote=${request.id}`}>
+                      Make this a client
+                      <span class="sr-only">: {request.name}</span>
+                    </a>
+                    <details class="remove">
+                      <summary>
+                        Delete
+                        <span class="sr-only">
+                          {' '}
+                          the request from {request.name}
+                        </span>
+                      </summary>
+                      <form method="post">
+                        <input type="hidden" name="id" value={request.id} />
+                        <input type="hidden" name="confirm" value="yes" />
+                        <button name="do" value="delete">
+                          Yes, delete this copy
+                        </button>
+                      </form>
+                    </details>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
+        {kept.length > 0 && (
+          <section aria-labelledby="kept-title">
+            <h2 id="kept-title">Already clients</h2>
+            <ul>
+              {kept.map((request) => (
+                <li>
+                  <a href={`/clients/edit?id=${request.client_id}`}>
+                    {request.client}
+                  </a>{' '}
+                  · asked {longDay(received(request))}
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .page {
+    max-width: 48rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    margin: 0;
+    font-size: 1.6rem;
+    overflow-wrap: anywhere;
+  }
+  h3 {
+    margin: 1.25rem 0 0.5rem;
+    font-size: 1.2rem;
+  }
+  .contact,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    gap: 0.5rem 1.5rem;
+  }
+  a {
+    color: var(--accent);
+    overflow-wrap: anywhere;
+  }
+  .requests p a,
+  section a {
+    text-decoration: underline;
+  }
+  .contact a,
+  ol a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
+  .requests {
+    display: grid;
+    gap: 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  .requests > li {
+    min-width: 0;
+    padding: clamp(1rem, 4vw, 1.75rem);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface-soft);
+  }
+  .requests p {
+    margin: 0.35rem 0;
+    overflow-wrap: anywhere;
+  }
+  ol {
+    display: grid;
+    gap: 0.5rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+  ol a {
+    margin-right: 0.75rem;
+    font-weight: 700;
+  }
+  section {
+    margin-top: 2.5rem;
+  }
+  dl > div {
+    margin: 0.75rem 0;
+  }
+  dt {
+    font-weight: 700;
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+    white-space: pre-line;
+  }
+  summary {
+    min-height: 44px;
+    align-content: center;
+    cursor: pointer;
+    font-weight: 600;
+  }
+  .actions {
+    margin-top: 1.25rem;
+  }
+  .use,
+  button {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+</style>

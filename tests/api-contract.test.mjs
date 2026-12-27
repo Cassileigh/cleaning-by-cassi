@@ -116,7 +116,9 @@ function route(file, options = {}) {
     require: (specifier) =>
       specifier === '../../account/push'
         ? { announceQuote: options.announce ?? (async () => 0) }
-        : sourceModule(specifier, { fetch: context.fetch, AbortSignal }),
+        : specifier === '../../account/quote-requests'
+          ? { saveQuoteRequest: options.keep ?? (async () => {}) }
+          : sourceModule(specifier, { fetch: context.fetch, AbortSignal }),
     console: { error() {}, info() {} },
     fetch: async (url, init) => {
       calls.push({ url, init });
@@ -382,7 +384,7 @@ test('only an accepted quote raises an alert, and no alert fault touches the ans
     await Promise.all(waiting);
     return [response.status, waiting.length, tried];
   };
-  assert.deepEqual(await alert({}), [200, 1, 1]);
+  assert.deepEqual(await alert({}), [200, 2, 1]);
   assert.deepEqual(await alert({ businessStatus: 500 }), [502, 0, 0]);
   assert.deepEqual(await alert({ turnstile: { success: false } }), [403, 0, 0]);
   assert.deepEqual(await alert({}, {}), [200, 0, 0]);
@@ -392,6 +394,49 @@ test('only an accepted quote raises an alert, and no alert fault touches the ans
     },
   };
   assert.deepEqual(await alert({}, broken), [200, 0, 0]);
+});
+
+test('only an accepted quote is copied, once a retry key, and no fault touches the answer', async () => {
+  const keep = async (options, fields = {}) => {
+    const kept = [];
+    const waiting = [];
+    const api = route('quote', {
+      env: { ACCOUNTS: 'synthetic database' },
+      ...options,
+      keep: async (...args) => {
+        kept.push(args);
+        throw new Error('database is down');
+      },
+    });
+    const response = await api.POST({
+      request: request(fields),
+      locals: { cfContext: { waitUntil: (work) => waiting.push(work) } },
+    });
+    await Promise.all(waiting);
+    return [response.status, kept];
+  };
+  const sent = {
+    frequency: 'every-2-weeks',
+    message: 'Two cats',
+    address: '1 Example Street',
+  };
+  const [status, [first]] = await keep({}, sent);
+  assert.equal(status, 200);
+  const [db, key, saved] = first;
+  assert.equal(db, 'synthetic database');
+  assert.match(key, /^[a-f0-9]{64}$/);
+  assert.deepEqual(
+    [saved.name, saved.email, saved.address, saved.frequency],
+    ['Test Person', 'person@example.com', '1 Example Street', 'every-2-weeks'],
+  );
+  const answers = Object.fromEntries(saved.answers);
+  assert.equal(answers['Additional Information'], 'Two cats');
+  assert.ok(!('Email' in answers));
+  assert.deepEqual((await keep({ businessStatus: 500 }, sent))[1], []);
+  assert.deepEqual(
+    (await keep({ turnstile: { success: false } }, sent))[1],
+    [],
+  );
 });
 
 test('native form success uses a no-store 303', async () => {

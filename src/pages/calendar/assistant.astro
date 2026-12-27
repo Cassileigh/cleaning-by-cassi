@@ -30,6 +30,11 @@ import {
   PLAN_DAYS,
 } from '../../account/month-planner';
 import { span, toTime } from '../../account/route';
+import {
+  GAS_SOURCE,
+  midwestGasPrice,
+  type GasPrice,
+} from '../../gas-price-engine';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -55,6 +60,7 @@ const amount = (name: string, most: number) => {
 };
 const mpg = amount('mpg', 150);
 const gas = amount('gas', 20);
+let average: GasPrice | null = null;
 const shortDay = (day: string) =>
   new Intl.DateTimeFormat('en-US', {
     weekday: 'short',
@@ -85,7 +91,10 @@ try {
     Astro.response.status = 409;
   }
   if (!Astro.url.searchParams.has('clientId'))
-    whole = await loadMonthPlan(db, today);
+    [whole, average] = await Promise.all([
+      loadMonthPlan(db, today),
+      midwestGasPrice(today),
+    ]);
   clients = await listClients(db);
   client = clients.find(
     (item) => String(item.id) === Astro.url.searchParams.get('clientId'),
@@ -146,11 +155,6 @@ const link = (option: ScheduleOption) => {
   noindex
 >
   <div class="assistant">
-    <nav aria-label="Private workspace">
-      <a href="/dashboard">Dashboard</a>
-      <a href="/calendar">Calendar</a>
-      <a href="/clients">Clients</a>
-    </nav>
     <h1>Make the month work better.</h1>
     <p>
       Fewer miles, fewer hours in the car. Nothing moves until you approve it.
@@ -401,12 +405,20 @@ const link = (option: ScheduleOption) => {
                   name="gas"
                   inputmode="decimal"
                   pattern="\d{1,3}(\.\d{1,3})?"
-                  value={gas ?? ''}
+                  value={gas ?? average?.price ?? ''}
                   required
                 />
               </label>
               <button>Estimate gas saved</button>
             </form>
+            {average && (
+              <p class="hint">
+                Gas was ${average.price} on average across the Midwest for the
+                week of {longDay(average.day)}, from the{' '}
+                <a href={GAS_SOURCE}>U.S. Energy Information Administration</a>.
+                Type over it if you paid something else.
+              </p>
+            )}
           </section>
         )}
         <p>
@@ -514,11 +526,6 @@ const link = (option: ScheduleOption) => {
   }
   h3 {
     font-size: 1.4rem;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 1.5rem;
   }
   a {
     display: inline-flex;
@@ -699,6 +706,9 @@ const link = (option: ScheduleOption) => {
     padding: 1rem 1.25rem;
     border-radius: 18px;
     background: var(--brand-gradient-soft);
+  }
+  .hint a {
+    text-decoration: underline;
   }
   .hint {
     font-size: 0.85rem;

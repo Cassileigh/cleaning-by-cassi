@@ -22,6 +22,7 @@ import {
 import { appleState, type AppleState } from '../../account/apple';
 import { planDay } from '../../account/route';
 import { listBlocks, blocksOn, type TimeBlock } from '../../account/schedule';
+import { calendarNotice } from '../../workspace';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -54,18 +55,9 @@ const weeks: string[][] = [];
 for (let day = from; day <= to; day = addDays(day, 7))
   weeks.push(Array.from({ length: 7 }, (_, index) => addDays(day, index)));
 const agenda = [...byDay].filter(([day]) => day >= first && day <= last);
-const notices: Record<string, string> = {
-  saved: 'Saved.',
-  removed: 'Taken off the calendar.',
-  updated: 'Visit status updated.',
-  missing: 'That visit isn’t on the calendar any more.',
-};
-const key = Astro.url.searchParams.get('notice') ?? '';
 const notice = failed
   ? 'The calendar can’t be opened right now. Please try again soon.'
-  : Object.hasOwn(notices, key)
-    ? notices[key]
-    : '';
+  : calendarNotice(Astro.url);
 const names = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const uneasy = new Set(
   [...byDay]
@@ -97,12 +89,6 @@ const visitLink = ({ id, on, apple }: Visit) =>
       Add a cleaning
     </a>
   </div>
-  <nav class="months" aria-label="Private workspace">
-    <a href="/dashboard">Dashboard</a>
-    <a href="/calendar/week">Week</a>
-    <a href="/calendar/assistant">Schedule assistant</a>
-    <a href="/calendar/blocks">Personal time</a>
-  </nav>
   <nav class="months" aria-label="Months">
     <a href={`/calendar?month=${nextMonth(month, -1)}`}>
       ← {longMonth(nextMonth(month, -1)).split(' ')[0]}

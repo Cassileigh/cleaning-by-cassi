@@ -22,6 +22,7 @@ import {
 import { HOME_BASE } from '../../consts';
 import { planDay, shorterDay, span, toTime } from '../../account/route';
 import { listBlocks, type TimeBlock } from '../../account/schedule';
+import { calendarNotice } from '../../workspace';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -72,10 +73,13 @@ const shorter = blocks.length ? null : shorterDay(plan, home);
     <h1>{day === today ? 'Today' : longDay(day)}</h1>
     <nav aria-label="Days">
       <a href={`/calendar/day?on=${addDays(day, -1)}`}>← Day before</a>
-      <a href={`/calendar?month=${day.slice(0, 7)}`}>Month</a>
-      <a href={`/calendar/week?on=${day}`}>Week</a>
       <a href={`/calendar/day?on=${addDays(day, 1)}`}>Next day →</a>
     </nav>
+    {!failed && calendarNotice(Astro.url) && (
+      <p class="notice" role="status">
+        {calendarNotice(Astro.url)}
+      </p>
+    )}
     {failed ? (
       <p>The calendar can’t be opened right now. Please try again soon.</p>
     ) : visits.length ? (
@@ -157,6 +161,12 @@ const shorter = blocks.length ? null : shorterDay(plan, home);
 </PageLayout>
 
 <style>
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
   .page {
     max-width: 38rem;
     margin: 0 auto;

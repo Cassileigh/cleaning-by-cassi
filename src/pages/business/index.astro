@@ -7,7 +7,7 @@ import {
   type AccountBindings,
 } from '../../account/actions';
 import { randomToken } from '../../account/store';
-import { localDay } from '../../account/calendar';
+import { localDay, longDay } from '../../account/calendar';
 import { listClients, type Client } from '../../account/clients';
 import {
   businessTotals,
@@ -21,6 +21,11 @@ import {
   type CalculatorFields,
   type Calculation,
 } from '../../account/business-records';
+import {
+  GAS_SOURCE,
+  midwestGasPrice,
+  type GasPrice,
+} from '../../gas-price-engine';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -68,6 +73,7 @@ let calculator: CalculatorFields = {
   gas: '',
 };
 let calculation: Calculation | undefined;
+let average: GasPrice | null = null;
 let problems: string[] = [];
 let calculatorProblems: string[] = [];
 let failed = false;
@@ -125,7 +131,11 @@ try {
       Astro.response.status = 400;
     }
   }
-  records = await listBusinessRecords(bindings.ACCOUNTS!, from, to);
+  [records, average] = await Promise.all([
+    listBusinessRecords(bindings.ACCOUNTS!, from, to),
+    midwestGasPrice(today),
+  ]);
+  if (average && Astro.request.method === 'GET') calculator.gas = average.price;
 } catch {
   console.error('Business records could not be opened.');
   Astro.response.status = 503;
@@ -159,11 +169,6 @@ const calcInputs = [
   noindex
 >
   <div class="business">
-    <nav aria-label="Private workspace">
-      <a href="/dashboard">Dashboard</a>
-      <a href="/calendar">Calendar</a>
-      <a href="/business/report">Year report</a>
-    </nav>
     <h1>Money &amp; mileage</h1>
     <p>
       Keep the entries you choose to record. Calendar bookings never create
@@ -435,6 +440,14 @@ const calcInputs = [
                 />
               </label>
             ))}
+            {average && (
+              <p class="hint">
+                Gas was ${average.price} on average across the Midwest for the
+                week of {longDay(average.day)}, from the{' '}
+                <a href={GAS_SOURCE}>U.S. Energy Information Administration</a>.
+                Type over it if you paid something else.
+              </p>
+            )}
             <button>Calculate without saving</button>
           </form>
           {calculation && (
@@ -472,17 +485,10 @@ const calcInputs = [
     max-width: 58rem;
     margin: auto;
   }
-  nav,
   .totals {
     display: flex;
     gap: 1rem;
     flex-wrap: wrap;
-  }
-  nav a {
-    min-height: 44px;
-    display: inline-flex;
-    align-items: center;
-    color: var(--accent);
   }
   h1 {
     font-size: clamp(2rem, 6vw, 3rem);
@@ -547,6 +553,9 @@ const calcInputs = [
   dd {
     margin: 0;
     font-weight: 700;
+  }
+  .hint a {
+    text-decoration: underline;
   }
   .hint {
     font-size: 0.9rem;

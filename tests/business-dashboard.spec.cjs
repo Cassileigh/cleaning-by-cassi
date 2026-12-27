@@ -24,6 +24,7 @@ const privatePages = [
   '/calendar/regulars',
   '/calendar/new-client',
   '/business/report',
+  '/clients/quotes',
 ];
 let clientId;
 let cleaningId;
@@ -794,6 +795,141 @@ test('someone new gets their best days, then a profile and a reviewed booking', 
   });
 });
 
+test('one menu everywhere, and back and Save return to the same week', async ({
+  page,
+}) => {
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+    db.prepare(
+      `INSERT INTO cleanings (id, client, starts_on, start_time, minutes, repeats, created_at, updated_at)
+       VALUES (9201, 'Synthetic Stop', '2027-05-12', '10:00', 120, 'none', 0, 0)`,
+    ).run();
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  const top = page.locator('header .internal-links a');
+  const all = ['Dashboard', 'Calendar', 'Clients', 'Money', 'Account'];
+  for (const [path, current] of [
+    ['/dashboard', 'Dashboard'],
+    ['/calendar/apple', 'Calendar'],
+    ['/calendar/edit', 'Calendar'],
+    ['/clients/quotes', 'Clients'],
+    ['/business/report', 'Money'],
+    ['/account', 'Account'],
+  ]) {
+    await visit(page, path);
+    await expect(top).toHaveText(all);
+    await expect(
+      page.locator('header .internal-links [aria-current="page"]'),
+    ).toHaveText(current);
+  }
+  const back = page.getByRole('link', { name: /^Back to/ });
+  await visit(page, '/calendar/week?on=2027-05-12');
+  await expect(back).toHaveCount(0);
+  await page.getByRole('link', { name: /^Synthetic Stop/ }).click();
+  await expect(back).toHaveText(/Week of Monday, May 10$/);
+  await page.getByLabel('Start time').fill('11:00');
+  await page.locator('#cleaning > .actions').getByText('Save').click();
+  await expect(page).toHaveURL(/\/calendar\/week\?on=2027-05-12&notice=saved$/);
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  expect(read('SELECT start_time FROM cleanings')[0].start_time).toBe('11:00');
+  await page.getByRole('link', { name: /^Synthetic Stop/ }).click();
+  await back.click();
+  await expect(page).toHaveURL(/\/calendar\/week\?on=2027-05-12$/);
+  await page.getByRole('link', { name: 'Month', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText('May 2027');
+});
+
+test('a quote request becomes a client only when the owner saves it', async ({
+  page,
+}) => {
+  const db = open();
+  try {
+    db.exec('DELETE FROM quote_requests');
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+    const add = db.prepare(
+      `INSERT INTO quote_requests (id, delivery_key, name, email, phone, address, frequency, answers, received_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    );
+    const answers = JSON.stringify([
+      ['Cleaning Type', 'Standard'],
+      ['Additional Information', 'Synthetic <b>request</b>'],
+    ]);
+    const day = 86_400_000;
+    for (const [id, name, age] of [
+      [1, 'Synthetic Asker', 1],
+      [2, 'Synthetic Leaver', 2],
+      [3, 'Synthetic Expired', 61],
+    ])
+      add.run(
+        id,
+        String(id).repeat(64),
+        name,
+        `asker${id}@example.invalid`,
+        '',
+        '1 Example Street, Neenah',
+        'weekly',
+        answers,
+        Date.now() - age * day,
+      );
+  } finally {
+    db.close();
+  }
+  const count = (table) => read(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
+  const before = count('clients');
+  await owner(page);
+  await visit(page, '/dashboard');
+  await page.getByRole('link', { name: /Quote requests.*2 waiting/ }).click();
+  await expect(page).toHaveURL(/\/clients\/quotes$/);
+  await expect(page.getByText('Synthetic Expired')).toHaveCount(0);
+  const asker = page.getByRole('listitem').filter({
+    has: page.getByRole('heading', { name: 'Synthetic Asker' }),
+  });
+  await asker.getByText('What they asked for').click();
+  await expect(asker.getByText('Synthetic <b>request</b>')).toBeVisible();
+  await expect(asker.getByText('Worked out for Neenah, WI')).toBeVisible();
+
+  const leaver = page.getByRole('listitem').filter({
+    has: page.getByRole('heading', { name: 'Synthetic Leaver' }),
+  });
+  await leaver.getByText(/^Delete/).click();
+  await leaver.getByRole('button', { name: 'Yes, delete this copy' }).click();
+  await expect(page.getByRole('status')).toHaveText('Request deleted.');
+  expect(count('quote_requests')).toBe(2);
+
+  await asker
+    .getByRole('link', { name: /for Synthetic Asker$/ })
+    .first()
+    .click();
+  const starts = new URL(page.url()).searchParams.get('starts');
+  await expect(
+    page.getByLabel('Client name (required)', { exact: true }),
+  ).toHaveValue('Synthetic Asker');
+  await expect(page.getByLabel('Address', { exact: true })).toHaveValue(
+    '1 Example Street, Neenah',
+  );
+  await expect(page.getByLabel('Cleaning notes')).toHaveValue(
+    /Cleaning Type: Standard/,
+  );
+  expect(count('clients')).toBe(before);
+  await page.getByRole('button', { name: 'Save client', exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar\/edit\?clientId=\d+&date=/);
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(starts);
+  expect(count('clients')).toBe(before + 1);
+  expect(count('cleanings')).toBe(0);
+  await visit(page, '/clients/quotes');
+  await expect(
+    page.getByRole('heading', { name: 'Already clients' }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Synthetic Asker', exact: true }),
+  ).toBeVisible();
+});
+
 test('the year report totals real entries and downloads them privately', async ({
   page,
   request,
@@ -943,6 +1079,8 @@ for (const width of [320, 1440])
         '/calendar/import',
         '/calendar/new-client',
         '/business/report?year=2026',
+        '/clients/quotes',
+        '/clients/edit?quote=1',
       ]) {
         await visit(page, path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

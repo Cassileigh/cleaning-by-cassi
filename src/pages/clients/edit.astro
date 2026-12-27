@@ -28,6 +28,13 @@ import {
 } from '../../account/clients';
 
 import { clientMoney } from '../../account/business-records';
+import {
+  findQuoteRequest,
+  linkQuoteRequest,
+  profileFrom,
+  type QuoteRequest,
+} from '../../account/quote-requests';
+import { backFrom, rememberBack } from '../../workspace';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -43,18 +50,28 @@ let history: Visit[] = [];
 let money: Awaited<ReturnType<typeof clientMoney>> | null = null;
 let cancelled: { visit_on: string }[] = [];
 const params = Astro.url.searchParams;
+const here = rememberBack(
+  Astro.url,
+  backFrom(Astro.url, Astro.request.headers.get('referer')),
+);
 // A day chosen for someone new, carried on to their first booking after saving.
 const starts = validDay(params.get('starts') ?? '')
   ? params.get('starts')!
   : '';
+// The quote request this new profile is being made from.
+let quote: QuoteRequest | null = null;
 try {
   const id = params.get('id');
+  if (id === null && params.has('quote')) {
+    quote = await findQuoteRequest(bindings.ACCOUNTS!, params.get('quote'));
+    if (quote) fields = profileFrom(quote);
+  }
   if (id === null && starts) {
     const sent = (name: string, usual: string) =>
       (params.get(name) ?? '').slice(0, 100) || usual;
     fields = {
       ...fields,
-      address: sent('place', ''),
+      address: sent('place', fields.address),
       minutes: sent('minutes', fields.minutes),
       frequency: sent('frequency', fields.frequency),
       preferred_time: sent('time', ''),
@@ -76,6 +93,11 @@ try {
       owner.id,
       Astro.request,
     );
+    if (result.outcome === 'done' && quote)
+      // The profile is saved; a failed link must not invite saving it twice.
+      await linkQuoteRequest(bindings.ACCOUNTS!, quote.id, result.id).catch(
+        () => console.error('Quote request could not be linked.'),
+      );
     if (result.outcome === 'done')
       return privateRedirect(
         id === null && starts
@@ -147,10 +169,6 @@ const invalid = (name: keyof ClientFields) =>
   noindex
 >
   <div class="client-page">
-    <nav aria-label="Business pages">
-      <a href="/dashboard">← Dashboard</a>
-      <a href="/clients">All clients</a>
-    </nav>
     <h1>
       {missing ? 'Client not found' : client ? client.name : 'Add a client'}
     </h1>
@@ -191,9 +209,15 @@ const invalid = (name: keyof ClientFields) =>
             </ul>
           </div>
         )}
-        <form method="post">
+        <form method="post" action={here}>
           <input type="hidden" name="id" value={fields.id} />
           <input type="hidden" name="active" value={fields.active} />
+          {!client && quote && (
+            <p class="starting">
+              Filled in from a quote request. Check each detail and set the rate
+              before saving.
+            </p>
+          )}
           {!client && starts && (
             <p class="starting">
               Starting {longDay(starts)}. Save this profile and the first
@@ -392,7 +416,7 @@ const invalid = (name: keyof ClientFields) =>
                 Schedule cleaning
               </a>
             )}
-            <form method="post">
+            <form method="post" action={here}>
               <input type="hidden" name="id" value={client.id} />
               <button
                 class="quiet"
@@ -514,7 +538,6 @@ const invalid = (name: keyof ClientFields) =>
     font-size: 1.5rem;
     margin: 1.5rem 0 0.5rem;
   }
-  nav,
   .profile-actions {
     display: flex;
     flex-wrap: wrap;

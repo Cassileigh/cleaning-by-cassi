@@ -31,7 +31,8 @@
     "/calendar/import",
     "/calendar/regulars",
     "/calendar/new-client",
-    "/business/report"
+    "/business/report",
+    "/clients/quotes"
   ],
   "browser": {
     "themeKey": null,

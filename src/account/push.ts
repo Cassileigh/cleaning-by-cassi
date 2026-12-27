@@ -17,7 +17,7 @@ type SavedDevice = PushSubscriptionKeys & { id: number };
 const NEW_QUOTE = {
   title: 'New quote request',
   body: 'Someone just asked for a quote. The details are in your email.',
-  url: '/calendar',
+  url: '/clients/quotes',
 };
 
 /** Saves this browser for the signed-in person. False when it isn't a real subscription. */

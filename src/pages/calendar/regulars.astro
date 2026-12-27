@@ -72,11 +72,6 @@ const entered = (key: string, name: string, usual: string) =>
   noindex
 >
   <div class="page">
-    <nav aria-label="Business pages">
-      <a href="/dashboard">← Dashboard</a>
-      <a href="/calendar/apple">Apple calendar</a>
-      <a href="/calendar/assistant">Month planner</a>
-    </nav>
     <h1>Bring in your regulars</h1>
     {notice === 'kept' && (
       <p class="notice" role="status">
@@ -274,11 +269,6 @@ const entered = (key: string, name: string, usual: string) =>
     margin: 0 0 0.5rem;
     font-size: 1.5rem;
     overflow-wrap: anywhere;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
   }
   a {
     display: inline-flex;

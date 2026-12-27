@@ -1,0 +1,133 @@
+---
+import { backFrom, tabsFor } from '../workspace';
+
+const back = backFrom(Astro.url, Astro.request.headers.get('referer'));
+const tabs = tabsFor(Astro.url);
+// A phone shows the first three; the rest open from one button.
+const more = tabs.slice(3);
+const inMore = more.find(({ current }) => current);
+---
+
+{(back || tabs.length > 0) && (
+  <div class="workspace">
+    {back && (
+      <a class="back" href={back.href}>
+        <span aria-hidden="true">←</span> <span class="sr-only">Back to </span>
+        {back.label}
+      </a>
+    )}
+    {tabs.length > 0 && (
+      <nav aria-label="In this section">
+        {tabs.map(({ href, name, current }, index) => (
+          <a
+            href={href}
+            class:list={{ extra: index > 2 }}
+            aria-current={current ? 'page' : undefined}
+          >
+            {name}
+          </a>
+        ))}
+        {more.length > 0 && (
+          <details class:list={{ here: inMore }}>
+            <summary>{inMore?.name ?? 'More'}</summary>
+            <div>
+              {more.map(({ href, name, current }) => (
+                <a href={href} aria-current={current ? 'page' : undefined}>
+                  {name}
+                </a>
+              ))}
+            </div>
+          </details>
+        )}
+      </nav>
+    )}
+  </div>
+)}
+
+<style>
+  .workspace {
+    max-width: 70rem;
+    margin: 0 auto 1.5rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    box-sizing: border-box;
+    color: var(--accent);
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .back {
+    gap: 0.4rem;
+    margin-bottom: 0.35rem;
+  }
+  .back:hover {
+    text-decoration: underline;
+  }
+  nav a,
+  summary {
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: var(--surface-solid);
+    white-space: nowrap;
+  }
+  nav a:hover {
+    border-color: var(--accent);
+  }
+  nav a[aria-current='page'],
+  .here summary {
+    border-color: #6f14d9;
+    background: #6f14d9;
+    color: #fff;
+  }
+  details {
+    display: none;
+  }
+  a:focus-visible,
+  summary:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+  @media (max-width: 520px) {
+    nav {
+      gap: 0.4rem;
+    }
+    nav a,
+    summary {
+      padding: 0 0.75rem;
+      font-size: 0.92rem;
+    }
+    .extra {
+      display: none;
+    }
+    details {
+      display: block;
+    }
+    /* Opened, the list takes the full row below the tabs. */
+    details[open] {
+      flex-basis: 100%;
+    }
+    summary {
+      width: fit-content;
+      min-height: 44px;
+      box-sizing: border-box;
+      align-content: center;
+      color: var(--accent);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    details div {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem;
+      margin-top: 0.4rem;
+    }
+  }
+</style>

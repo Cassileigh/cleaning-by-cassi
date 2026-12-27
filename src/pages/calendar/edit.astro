@@ -29,6 +29,7 @@ import {
   type Offer,
   type Visit,
 } from '../../account/calendar';
+import { backFrom, rememberBack, viewAfter } from '../../workspace';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -37,6 +38,9 @@ const owner = await currentOwner(Astro.request, bindings);
 if (!owner) return privateRedirect('/account', 303);
 
 const params = Astro.url.searchParams;
+// Kept in each form's address, so saving returns to the view the owner was using.
+const back = backFrom(Astro.url, Astro.request.headers.get('referer'));
+const here = rememberBack(Astro.url, back);
 const asked = params.get('date') ?? '';
 let visit: Visit | null = null;
 let fields: Fields = emptyFields(validDay(asked) ? asked : localDay());
@@ -146,10 +150,7 @@ try {
     if (result.outcome === 'missing')
       return privateRedirect('/calendar?notice=missing', 303);
     if (result.outcome === 'done')
-      return privateRedirect(
-        `/calendar?month=${result.day.slice(0, 7)}&notice=${result.notice}`,
-        303,
-      );
+      return privateRedirect(viewAfter(back, result.day, result.notice), 303);
     ({ fields, later } = result);
     clientId = result.clientId ?? clientId;
     draftToken = result.draft ?? draftToken;
@@ -195,7 +196,7 @@ const invalid = (name: keyof Fields) =>
       </p>
     )}
     {!failed && (
-      <form method="post" id="cleaning">
+      <form method="post" action={here} id="cleaning">
         {draftToken && (
           <>
             <input type="hidden" name="draft" value={draftToken} />
@@ -503,14 +504,12 @@ const invalid = (name: keyof Fields) =>
           <button class="quiet" type="submit" name="do" value="check">
             See how it fits
           </button>
-          <a href={`/calendar?month=${(visit?.on ?? fields.date).slice(0, 7)}`}>
-            Back to calendar
-          </a>
+          <a href={back?.href ?? '/calendar'}>Cancel</a>
         </div>
       </form>
     )}
     {visit && !failed && (
-      <form method="post">
+      <form method="post" action={here}>
         <input type="hidden" name="id" value={visit.id} />
         <input type="hidden" name="on" value={visit.on} />
         <div class="actions">
@@ -551,7 +550,7 @@ const invalid = (name: keyof Fields) =>
               ]
             : [['one', 'Remove this cleaning']]
           ).map(([scope, name]) => (
-            <form method="post">
+            <form method="post" action={here}>
               <input type="hidden" name="do" value="remove" />
               <input type="hidden" name="id" value={visit.id} />
               <input type="hidden" name="on" value={visit.on} />

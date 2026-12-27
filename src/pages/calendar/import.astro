@@ -71,10 +71,6 @@ const when = (date: string) =>
   noindex
 >
   <div class="import-page">
-    <nav aria-label="Business pages">
-      <a href="/dashboard">← Dashboard</a>
-      <a href="/calendar">Calendar</a>
-    </nav>
     <h1>{draft ? 'Review your planner' : 'Read a planner photo'}</h1>
     {message && (
       <p class="notice" role="alert">
@@ -218,11 +214,6 @@ const when = (date: string) =>
     margin: 0 0 0.5rem;
     font-size: 1.5rem;
     overflow-wrap: anywhere;
-  }
-  nav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.5rem 1.5rem;
   }
   a {
     display: inline-flex;

@@ -4,6 +4,7 @@ import BaseHead from '../components/BaseHead.astro';
 import Header from '../components/Header.astro';
 import Footer from '../components/Footer.astro';
 import CommandPalette from '../components/CommandPalette.astro';
+import WorkspaceNav from '../components/WorkspaceNav.astro';
 
 interface Props extends HTMLAttributes<'main'> {
   title: string;
@@ -11,6 +12,8 @@ interface Props extends HTMLAttributes<'main'> {
   noindex?: boolean;
   /** The Home Screen app this page installs; the public site's by default. */
   manifest?: string;
+  /** Shows the owners' menu instead of the public one, on their private pages. */
+  workspace?: boolean;
 }
 
 const {
@@ -18,6 +21,7 @@ const {
   description,
   noindex = false,
   manifest,
+  workspace = manifest === '/team.webmanifest',
   class: mainClass,
   ...attributes
 } = Astro.props;
@@ -37,13 +41,14 @@ const {
     <a tabindex="0" class="skip-link" href="#main-content">
       Skip to content
     </a>
-    <Header />
+    <Header workspace={workspace} />
     <main
       id="main-content"
       tabindex="-1"
       class:list={['page-shell', mainClass]}
       {...attributes}
     >
+      {workspace && <WorkspaceNav />}
       <slot />
     </main>
     <Footer />
