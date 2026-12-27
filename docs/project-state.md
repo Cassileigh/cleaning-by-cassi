@@ -4,7 +4,20 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 private page test time and `cf` 1.4.0 — candidate
+## December 27 keyboard scrolling — candidate
+
+Cleaning by Cassi's `main` Safari run for PR #212 failed one of 165 WebKit tests: Tab focused the
+quote button, but the page never scrolled to it. The shared `accessibility.css` glided to each
+control, and a new test shows a focused control still off screen right after Tab. The likely cause
+is Safari dropping a glide when the next Tab comes quickly; that part is not proven, as it
+happened once. While the keyboard is in use both sites now go straight to the control. Mouse and
+touch keep the smooth scroll.
+
+## December 27 private page test time and `cf` 1.4.0 — not released
+
+[PR #212](https://github.com/Cassileigh/cleaning-by-cassi/pull/212) merged as
+`f9cfc10696961fb3086c36ba0546d6b58b411d37`; its `main` Safari run failed, see above, so production
+kept `1faeee6`. It releases with the fix.
 
 The first `main` Safari run for PR #211 failed because one WebKit test scans 15 private pages in
 its 30 seconds; a slow Mac reached the last page as time ran out. It is now three tests of five

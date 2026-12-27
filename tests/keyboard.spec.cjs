@@ -44,6 +44,26 @@ test('site status stays quiet: a footer link, four plain answers, no script', as
   // Provider names and configuration details stay private on this site.
   await expect(main).not.toContainText(/turnstile|resend|cloudflare|config/i);
 });
+test('keyboard focus moves the page at once, without gliding', async ({
+  page,
+  browserName,
+}) => {
+  await page.goto(origin + '/');
+  const behavior = () =>
+    page.evaluate(
+      () => getComputedStyle(document.documentElement).scrollBehavior,
+    );
+  expect(await behavior()).toBe('smooth');
+  const last = page.locator('footer a[href]').last();
+  await tabTo(page, last, browserName);
+  // Measured straight away: a glide would still be on its way here.
+  const seen = await last.evaluate((el) => {
+    const box = el.getBoundingClientRect();
+    return box.bottom > 0 && box.top < innerHeight;
+  });
+  expect(seen).toBe(true);
+  expect(await behavior()).toBe('auto');
+});
 for (const theme of ['light', 'dark']) {
   for (const route of [
     '/',
