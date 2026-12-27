@@ -4,7 +4,20 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 year report — release pending
+## December 27 dependency updates — release pending
+
+Astro 7.5.3 and `@simplewebauthn/server` 14.2.1 (runtime); Playwright 1.66.1, `cf` 1.3.0 and
+Lighthouse 13.9.1 (tools). The passkey engine names its own key types, so 14.2.0's new default
+does not apply. Combines Dependabot #194 and #195, and pairs with the same AlienX update.
+#195's Safari job was cancelled with no Mac runner, so it proved nothing about 1.66.1.
+
+## December 27 year report — verified
+
+[PR #203](https://github.com/Cassileigh/cleaning-by-cassi/pull/203) merged as
+`333d089a2ec5b54d1d3532980acd98d9a98dc41a`. Main workflows, Smoke, Integrity and `/api/release`
+on both hostnames passed. The page and its download send signed-out visitors to `/account`.
+The first head failed Safari: the link's `download` attribute saved the sign-in page as a file.
+The attribute was removed and a signed-out browser test added.
 
 `/business/report` totals a year by month and by client from completed visits and actual
 records, keeps recorded and estimated miles apart, and downloads the year's records as a
