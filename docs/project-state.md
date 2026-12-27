@@ -4,7 +4,20 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 Safari on Intel Macs — candidate
+## December 27 Deploy Hook builds — candidate
+
+AlienX's first late approval started a build through its Deploy Hook, which then stopped before
+building: Cloudflare names a branch but no commit for a hook build, and `write-release.mjs`
+required one. `buildRevision` in `scripts/verify-ci.mjs` now uses the checked-out commit in that
+one case. The gate still requires it to be the newest approved `main`; the offline deploy
+rehearsal covers approved, missing, stale and wrong-branch hook builds. Until a late approval
+releases on its own, hook releases are not proven.
+
+## December 27 Safari on Intel Macs — verified
+
+[PR #210](https://github.com/Cassileigh/cleaning-by-cassi/pull/210) merged as
+`b5fc12ff6442dfcfaf6d35d5921d8f3585e88c9c`. Main workflows, Smoke, Integrity and `/api/release`
+on both hostnames passed; Safari got a Mac at once and no build was retried.
 
 Half of the Safari attempts from December 23 to 27 on both sites never got a machine. GitHub
 reported capacity limits for Apple silicon Macs only, so Safari and Browser Diagnostics now use
