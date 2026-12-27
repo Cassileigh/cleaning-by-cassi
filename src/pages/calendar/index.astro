@@ -136,6 +136,7 @@ const visitLink = ({ id, on, apple }: Visit) =>
                 today: day === today,
                 busy: byDay.has(day),
               }}
+              data-drop={day >= today ? day : undefined}
             >
               <a
                 class="day"
@@ -154,6 +155,11 @@ const visitLink = ({ id, on, apple }: Visit) =>
                 <a
                   class:list={['visit', { apple: visit.apple }]}
                   href={visitLink(visit)}
+                  data-drag-to={
+                    visit.apple || visit.completed
+                      ? undefined
+                      : `${visitLink(visit)}&proposedDate=`
+                  }
                 >
                   <span>{clock(visit.start_time)}</span> {visit.client}
                   {visit.apple && <span class="sr-only">, from Apple</span>}
@@ -172,6 +178,15 @@ const visitLink = ({ id, on, apple }: Visit) =>
       ))}
     </tbody>
   </table>
+  <p class="drag-hint">
+    Drag a cleaning to another day, or use Move in{' '}
+    <a
+      href={`/calendar/week?on=${month === today.slice(0, 7) ? today : first}`}
+    >
+      the week view
+    </a>
+    . You review every move before it’s saved.
+  </p>
   <section class="agenda" aria-label="This month’s cleanings">
     {blocks.length > 0 && (
       <p>
@@ -213,6 +228,7 @@ const visitLink = ({ id, on, apple }: Visit) =>
     )}
     <a href="/account">Your account</a>
   </p>
+  <script is:inline src="/drag-engine.js"></script>
 </PageLayout>
 
 <style>
@@ -269,6 +285,19 @@ const visitLink = ({ id, on, apple }: Visit) =>
     padding: 0.3rem;
     border: 1px solid var(--border);
     vertical-align: top;
+  }
+  [data-drop-over] {
+    outline: 3px dashed var(--accent);
+    outline-offset: -3px;
+    background: var(--lavender-soft);
+  }
+  .drag-hint {
+    margin: 0.75rem 0 0;
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  .drag-hint a {
+    color: var(--accent);
   }
   .outside {
     background: var(--surface-soft);
@@ -358,6 +387,7 @@ const visitLink = ({ id, on, apple }: Visit) =>
       background: var(--pink);
     }
     .visit,
+    .drag-hint,
     td .look {
       display: none;
     }
