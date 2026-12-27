@@ -830,6 +830,11 @@ test('the year report totals real entries and downloads them privately', async (
   expect(file.suggestedFilename()).toBe('cleaning-records-2026.csv');
   const text = require('node:fs').readFileSync(await file.path(), 'utf8');
   expect(text).toContain('2026-03-04,income,Synthetic payment,,150.00,0.0,0');
+  // An expired sign-in must lead to the sign-in page, not save it as a file.
+  await page.context().clearCookies();
+  await page.context().setExtraHTTPHeaders({});
+  await page.getByRole('link', { name: /^Download 2026 records/ }).click();
+  await expect(page).toHaveURL(`${origin}/account`);
   const closed = await request.get(
     `${origin}/business/report?year=2026&download=records`,
     { maxRedirects: 0 },

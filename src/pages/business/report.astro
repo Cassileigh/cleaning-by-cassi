@@ -138,11 +138,11 @@ const hourly =
               or town.
             </p>
           )}
+          {/* No download attribute: it would save the sign-in page as a file once signed out. */}
           {report.records.length > 0 && (
             <a
               class="download"
               href={`/business/report?year=${year}&download=records`}
-              download
             >
               Download {year} records for a spreadsheet
             </a>
