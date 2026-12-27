@@ -4,7 +4,18 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 business dashboard — release pending
+## December 27 whole-month driving plan — release pending
+
+`/calendar/assistant` now plans every client's repeating visits together over the next four
+whole weeks: driving, miles and optional gas cost now against the plan, then each change to
+approve. It moves one client or trades two, and saves only what the owner approves. Drives
+are ZIP estimates. It is a bounded search, so a better plan can exist. Not yet used with
+real clients; the production calendar was empty when this was written.
+
+## December 27 business dashboard — merged, production checks pending
+
+[PR #193](https://github.com/Cassileigh/cleaning-by-cassi/pull/193) merged as
+`7bdc04f0baeb4b6db927a53ee0d30ffc94e56ec1`.
 
 The first full preparation passed 382 of 383 tests but failed the existing busy-year
 calendar-reader budget at 1.23 seconds (limit 1 second). The failed log is retained.
@@ -44,11 +55,11 @@ disabled pending account usage/free-plan verification and any model agreement by
 The two-attempt daily cap cannot guarantee account-wide zero AI charges. Production and
 human acceptance remain pending.
 
-Drag-and-drop, global multi-client optimization, client-linked payment reconciliation,
+Drag-and-drop, client-linked payment reconciliation,
 quote conversion and street-level routing are not implemented. Booking changes use
-the review form. Travel is explicitly ZIP-based. The assistant compares bounded
-patterns for one client across the month, then rechecks 90 days in the booking form;
-it cannot certify global optimality or actual savings without real data/road routes.
+the review form. Travel is explicitly ZIP-based. The one-client comparison checks a
+month, then 90 days in the booking form. Neither it nor the four-week plan can certify the
+best possible schedule or actual savings without road routes.
 The optional shared AI declaration is paired with AlienX
 [#249](https://github.com/AlienX420710/alienx-smarthome/issues/249); AlienX has no
 planner flag, new AI binding, calendar or client access. Both releases remain separate.

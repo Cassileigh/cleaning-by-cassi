@@ -492,6 +492,39 @@ export async function knownClients(db: Database) {
   return results.map(({ client }) => client);
 }
 
+/** Moves a visit and every later one to a new day and time; earlier ones stay. */
+export function moveLaterVisits(
+  db: Database,
+  personId: number,
+  visit: Visit,
+  to: { date: string; time: string },
+  now: number,
+) {
+  if (visit.on === visit.starts_on)
+    return [
+      db
+        .prepare(
+          `UPDATE cleanings SET starts_on = ?, start_time = ?, updated_by = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .bind(to.date, to.time, personId, now, visit.id),
+    ];
+  return [
+    db
+      .prepare(
+        `INSERT INTO cleanings (client, phone, address, notes, starts_on, start_time, minutes,
+           repeats, repeats_until, updated_by, updated_at, created_at, client_id, rate_cents)
+         SELECT client, phone, address, notes, ?, ?, minutes,
+           repeats, repeats_until, ?, ?, ?, client_id, rate_cents
+         FROM cleanings WHERE id = ?`,
+      )
+      .bind(to.date, to.time, personId, now, now, visit.id),
+    db
+      .prepare('UPDATE cleanings SET repeats_until = ? WHERE id = ?')
+      .bind(addDays(visit.on, -1), visit.id),
+  ];
+}
+
 /** Saves or removes one visit, or that visit and every later one. */
 export async function changeCalendar(
   db: Database,

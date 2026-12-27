@@ -158,6 +158,16 @@ occurrence count; unknown travel cannot claim savings. It writes nothing. The bo
 form re-reads current data and asks for one-visit or future-series scope before saving.
 This is a one-client heuristic, not a global optimizer; the 90-day fit horizon is visible.
 
+`month-planner.ts` plans all repeating visits over four whole weeks, starting on a Monday at
+least three days away. It leaves alone fixed, unlinked and Apple visits, runs with a
+cancelled visit (moving one would bring that visit back), and days with an unknown ZIP. Each
+client appears in at most one change. A step moves one run or trades two, uses the booking
+form's overlap, drive-time, working-hour and time-off rules, and is checked for 90 more days.
+Work is capped by a check counter, not a clock. Approving is a same-origin owner POST naming
+a step; the plan is worked out again and only an identical, currently possible step is saved,
+in one D1 batch. Visits before the change keep their day, details and rate. Gas cost appears
+only from figures the owner enters, and those are not stored.
+
 `business-records.ts` keeps explicit planned/actual income, expense and mileage entries
 with integer cents/tenths of miles. Random keys deduplicate identical retries and reject
 changed payloads reusing a key. Planned and actual totals stay separate. The private POST

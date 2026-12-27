@@ -1007,6 +1007,11 @@
       "reason": "Cleaning-only private financial and mileage records; shared validation and bounded forms.",
       "engines": ["parseFormRequest", "validateFields"]
     },
+    "src/account/month-planner.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only whole-calendar driving plan using the existing calendar, route and time-off rules.",
+      "engines": ["visitDays", "planDay", "parseFormRequest"]
+    },
     "src/account/scheduling-assistant.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only recurring schedule comparisons using the existing calendar and route rules.",
@@ -1059,6 +1064,10 @@
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },
     "tests/business-records.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/month-planner.test.mjs": {
       "kind": "site-test",
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },

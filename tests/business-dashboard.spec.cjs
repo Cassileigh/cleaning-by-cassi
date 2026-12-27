@@ -528,6 +528,52 @@ test('monthly suggestions open the review form without booking anything', async 
   expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
 });
 
+test('the whole-month plan moves a client only after it is approved', async ({
+  page,
+}) => {
+  const day = (count) =>
+    new Date(Date.now() + count * 86_400_000).toISOString().slice(0, 10);
+  // Two weekly homes in the same far town, booked on different weekdays.
+  const monday = Array.from({ length: 7 }, (_, index) => day(index - 21)).find(
+    (value) => new Date(`${value}T12:00:00Z`).getUTCDay() === 1,
+  );
+  const wednesday = new Date(Date.parse(monday) + 2 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+    for (const [id, name, starts] of [
+      [9001, 'Plan Home One', monday],
+      [9002, 'Plan Home Two', wednesday],
+    ]) {
+      db.prepare(
+        "INSERT INTO clients (id,name,flexibility,created_at,updated_at) VALUES (?,?,'flexible',0,0)",
+      ).run(id, name);
+      db.prepare(
+        "INSERT INTO cleanings (id,client,address,starts_on,start_time,minutes,repeats,client_id,created_at,updated_at) VALUES (?,?,'54301',?,'09:00',120,'weekly',?,0,0)",
+      ).run(id, name, starts, id);
+    }
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, '/calendar/assistant?mpg=25&gas=3.20');
+  await expect(page.getByText(/about \$\d+\.\d\d of gas/)).toBeVisible();
+  const approve = page.getByRole('button', { name: /^Approve: Plan Home/ });
+  await expect(approve).toHaveCount(1);
+  expect(read('SELECT id FROM cleanings')).toHaveLength(2);
+  await approve.click();
+  await expect(page.getByRole('status').first()).toContainText('Saved.');
+  // Earlier visits keep their day; the new pattern is a separate record.
+  expect(read('SELECT id FROM cleanings')).toHaveLength(3);
+  expect(
+    read('SELECT id FROM cleanings WHERE repeats_until IS NOT NULL'),
+  ).toHaveLength(1);
+  await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
+});
+
 for (const width of [320, 1440])
   for (const colorScheme of ['light', 'dark']) {
     test(`private workspace fits ${width}px in ${colorScheme} with accessible real controls`, async ({
@@ -545,6 +591,7 @@ for (const width of [320, 1440])
         '/calendar/week',
         '/calendar/blocks',
         `/calendar/assistant?month=2027-03&clientId=${clientId}`,
+        '/calendar/assistant',
         '/calendar/import',
       ]) {
         await visit(page, path);

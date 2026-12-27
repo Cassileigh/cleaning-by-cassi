@@ -82,6 +82,8 @@ try {
     validDay(params.get('proposedDate') ?? '')
   )
     fields.date = params.get('proposedDate')!;
+  if (Astro.request.method === 'GET' && visit)
+    later = params.get('scope') === 'later';
   if (Astro.request.method === 'GET' && params.has('draft')) {
     draftToken = params.get('draft')!;
     draftRow = params.get('row') ?? '';
