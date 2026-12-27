@@ -1,9 +1,9 @@
 // Phone photos are several megabytes and can carry the place they were taken.
 // Redrawing one here makes it small enough to send and leaves that behind.
 (() => {
-  const input = document.getElementById('photo');
+  const input = document.querySelector('input[data-shrink-photo]');
   const button = input?.form?.querySelector('button[type="submit"]');
-  const status = document.getElementById('photo-status');
+  const status = document.getElementById(input?.dataset.shrinkPhoto ?? '');
   if (!input || !button || !status) return;
   const LIMIT = 500 * 1024;
   let latest = 0;
@@ -51,7 +51,7 @@
       const blob = await shrink(file);
       if (turn !== latest) return;
       const files = new DataTransfer();
-      files.items.add(new File([blob], 'planner.jpg', { type: 'image/jpeg' }));
+      files.items.add(new File([blob], 'photo.jpg', { type: 'image/jpeg' }));
       input.files = files.files;
       status.textContent = 'Your photo is ready.';
     } catch {

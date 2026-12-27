@@ -618,7 +618,7 @@ test('a big phone photo is made small before it leaves the device', async ({
     type: input.files[0].type,
     size: input.files[0].size,
   }));
-  expect(sent).toMatchObject({ name: 'planner.jpg', type: 'image/jpeg' });
+  expect(sent).toMatchObject({ name: 'photo.jpg', type: 'image/jpeg' });
   expect(sent.size).toBeLessThanOrEqual(512 * 1024);
   await page.getByLabel(/^Planner photo/).setInputFiles({
     name: 'broken.jpg',
