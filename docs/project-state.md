@@ -4,14 +4,26 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 Deploy Hook builds — candidate
+## December 27 private page test time and `cf` 1.4.0 — candidate
+
+The first `main` Safari run for PR #211 failed because one WebKit test scans 15 private pages in
+its 30 seconds; a slow Mac reached the last page as time ran out. It is now three tests of five
+pages, with every page, width and color scheme kept. `cf` 1.4.0 replaces 1.3.0 (Dependabot #205);
+the release notes change no deploy command used here. Paired with AlienX.
+
+## December 27 Deploy Hook builds — verified
+
+[PR #211](https://github.com/Cassileigh/cleaning-by-cassi/pull/211) merged as
+`1faeee60d055f936aba962e38ae5414e40951ad8`. Its PR Safari job waited 15 minutes for an Intel Mac
+and was retried once; its `main` Safari job ran out of test time, see above, and was retried
+once. The push build timed out, and the Deploy Hook build released it with no one stepping in.
+Main workflows, Smoke, Integrity and `/api/release` on both hostnames passed.
 
 AlienX's first late approval started a build through its Deploy Hook, which then stopped before
 building: Cloudflare names a branch but no commit for a hook build, and `write-release.mjs`
 required one. `buildRevision` in `scripts/verify-ci.mjs` now uses the checked-out commit in that
 one case. The gate still requires it to be the newest approved `main`; the offline deploy
-rehearsal covers approved, missing, stale and wrong-branch hook builds. Until a late approval
-releases on its own, hook releases are not proven.
+rehearsal covers approved, missing, stale and wrong-branch hook builds.
 
 ## December 27 Safari on Intel Macs — verified
 
@@ -24,7 +36,7 @@ reported capacity limits for Apple silicon Macs only, so Safari and Browser Diag
 `macos-15-intel`. `macos-26-intel` was tried first and could not open Safari. The required check
 is unchanged. 42 of the last 50 failed
 Workers Builds on both sites were the 12-minute approval wait, not a build error. The owner
-saved both deploy hooks on December 27; the first late approval will show whether they work.
+saved both deploy hooks on December 27.
 
 ## December 27 one menu for the private pages — verified
 
