@@ -47,6 +47,7 @@ test('Lighthouse preserves budgets and the receipt and private page SEO exceptio
     '/calendar/import',
     '/calendar/regulars',
     '/calendar/new-client',
+    '/business/report',
   ]);
   assert.ok(
     assessReport(report(1), config.thresholds).every((result) => result.passed),

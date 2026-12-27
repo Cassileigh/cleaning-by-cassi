@@ -23,6 +23,7 @@ const privatePages = [
   '/calendar/import',
   '/calendar/regulars',
   '/calendar/new-client',
+  '/business/report',
 ];
 let clientId;
 let cleaningId;
@@ -793,6 +794,50 @@ test('someone new gets their best days, then a profile and a reviewed booking', 
   });
 });
 
+test('the year report totals real entries and downloads them privately', async ({
+  page,
+  request,
+}) => {
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM business_records');
+    db.exec(
+      "INSERT INTO cleanings (id,client,address,starts_on,start_time,minutes,repeats,rate_cents,created_at,updated_at) VALUES (9201,'Report Home','54901','2026-03-03','09:00',120,'none',15000,0,0)",
+    );
+    db.exec(
+      "INSERT INTO visit_completion (cleaning_id,visit_on,completed_at) VALUES (9201,'2026-03-03',0)",
+    );
+    db.prepare(
+      "INSERT INTO business_records (type,date,label,amount_cents,miles_tenths,minutes,status,submission_key,updated_by,created_at) SELECT 'income','2026-03-04','Synthetic payment',15000,0,0,'actual',?,id,0 FROM people WHERE role='owner' LIMIT 1",
+    ).run('e'.repeat(64));
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, '/business/report?year=2026');
+  const march = page
+    .locator('section', { has: page.getByRole('heading', { name: 'March' }) })
+    .last();
+  await expect(march).toContainText('$150.00');
+  await expect(march).toContainText('2 hours');
+  await expect(march).toContainText(/Miles, estimated\s*about \d+/);
+  await expect(page.getByRole('heading', { level: 3 })).toHaveCount(1);
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: /^Download 2026 records/ }).click(),
+  ]);
+  expect(file.suggestedFilename()).toBe('cleaning-records-2026.csv');
+  const text = require('node:fs').readFileSync(await file.path(), 'utf8');
+  expect(text).toContain('2026-03-04,income,Synthetic payment,,150.00,0.0,0');
+  const closed = await request.get(
+    `${origin}/business/report?year=2026&download=records`,
+    { maxRedirects: 0 },
+  );
+  expect(closed.status()).toBe(303);
+  expect(await closed.text()).not.toContain('Synthetic');
+});
+
 test('a visit is moved by dragging or by Move, and only after review', async ({
   page,
 }) => {
@@ -892,6 +937,7 @@ for (const width of [320, 1440])
         '/calendar/assistant',
         '/calendar/import',
         '/calendar/new-client',
+        '/business/report?year=2026',
       ]) {
         await visit(page, path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

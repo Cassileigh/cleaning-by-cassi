@@ -4,7 +4,17 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 best days for a new client — release pending
+## December 27 year report — release pending
+
+`/business/report` totals a year by month and by client from completed visits and actual
+records, keeps recorded and estimated miles apart, and downloads the year's records as a
+spreadsheet file. No database change. Tested with synthetic records only.
+
+## December 27 best days for a new client — verified
+
+[PR #202](https://github.com/Cassileigh/cleaning-by-cassi/pull/202) merged as
+`f9b1b2ab95a58867c9f818533f1dcfe1b9d66501`. Main workflows, Smoke, Integrity and `/api/release`
+on both hostnames passed, and signed-out visitors are sent to `/account`.
 
 `/calendar/new-client` takes a ZIP code or town, a duration and a repeat, and ranks weekdays and
 times over the next eight weeks by the driving they add. A chosen day carries into the new
