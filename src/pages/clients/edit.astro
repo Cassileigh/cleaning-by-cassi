@@ -12,6 +12,8 @@ import {
   listVisits,
   longDay,
   clock,
+  validDay,
+  weekday,
   type Visit,
 } from '../../account/calendar';
 import {
@@ -40,8 +42,26 @@ let missing = false;
 let history: Visit[] = [];
 let money: Awaited<ReturnType<typeof clientMoney>> | null = null;
 let cancelled: { visit_on: string }[] = [];
+const params = Astro.url.searchParams;
+// A day chosen for someone new, carried on to their first booking after saving.
+const starts = validDay(params.get('starts') ?? '')
+  ? params.get('starts')!
+  : '';
 try {
-  const id = Astro.url.searchParams.get('id');
+  const id = params.get('id');
+  if (id === null && starts) {
+    const sent = (name: string, usual: string) =>
+      (params.get(name) ?? '').slice(0, 100) || usual;
+    fields = {
+      ...fields,
+      address: sent('place', ''),
+      minutes: sent('minutes', fields.minutes),
+      frequency: sent('frequency', fields.frequency),
+      preferred_time: sent('time', ''),
+      preferred_day:
+        params.get('frequency') === 'none' ? '' : String(weekday(starts)),
+    };
+  }
   if (id !== null) {
     client = await findClient(bindings.ACCOUNTS!, id);
     if (client) fields = clientFields(client);
@@ -57,7 +77,12 @@ try {
       Astro.request,
     );
     if (result.outcome === 'done')
-      return privateRedirect(`/clients/edit?id=${result.id}&saved=1`, 303);
+      return privateRedirect(
+        id === null && starts
+          ? `/calendar/edit?clientId=${result.id}&date=${starts}`
+          : `/clients/edit?id=${result.id}&saved=1`,
+        303,
+      );
     if (result.outcome === 'refused')
       return new Response('This form could not be accepted.', {
         status: result.status,
@@ -169,6 +194,12 @@ const invalid = (name: keyof ClientFields) =>
         <form method="post">
           <input type="hidden" name="id" value={fields.id} />
           <input type="hidden" name="active" value={fields.active} />
+          {!client && starts && (
+            <p class="starting">
+              Starting {longDay(starts)}. Save this profile and the first
+              booking opens next, ready to review.
+            </p>
+          )}
           <h2>Contact details</h2>
           {textFields.map(([name, label, type, max]) => (
             <label for={name}>
@@ -566,6 +597,12 @@ const invalid = (name: keyof ClientFields) =>
   .money dd {
     margin: 0;
     font-variant-numeric: tabular-nums;
+  }
+  .starting {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
   }
   .hint {
     color: var(--muted);

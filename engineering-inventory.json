@@ -1029,6 +1029,11 @@
       "reason": "Cleaning-only whole-calendar driving plan using the existing calendar, route and time-off rules.",
       "engines": ["visitDays", "planDay", "parseFormRequest"]
     },
+    "src/account/new-client-days.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only comparison of first days for someone new, using the existing calendar, route and time-off rules.",
+      "engines": ["visitDays", "planDay", "parseFormRequest"]
+    },
     "src/account/scheduling-assistant.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only recurring schedule comparisons using the existing calendar and route rules.",
@@ -1072,6 +1077,10 @@
       "kind": "site-template",
       "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
     },
+    "src/pages/calendar/new-client.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
     "src/pages/calendar/regulars.astro": {
       "kind": "site-template",
       "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
@@ -1093,6 +1102,10 @@
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },
     "tests/month-planner.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/new-client-days.test.mjs": {
       "kind": "site-test",
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },

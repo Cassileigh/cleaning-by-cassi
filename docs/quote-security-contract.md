@@ -179,6 +179,12 @@ occurrence count; unknown travel cannot claim savings. It writes nothing. The bo
 form re-reads current data and asks for one-visit or future-series scope before saving.
 This is a one-client heuristic, not a global optimizer; the 90-day fit horizon is visible.
 
+`new-client-days.ts` serves `/calendar/new-client`: a same-origin owner POST with a known ZIP
+code or town, never a name or street. It keeps nothing and moves nobody. An offer fits the
+booking form's overlap, drive and time-off rules on at least three quarters of its dates, and
+names the others. "Use this day" is a link that only prefills the client form; saving that
+opens the booking form, which checks again. A test compares its offers with those rules.
+
 `month-planner.ts` plans all repeating visits over four whole weeks, starting on a Monday at
 least three days away. It leaves alone fixed, unlinked and Apple visits, runs with a
 cancelled visit (moving one would bring that visit back), and days with an unknown ZIP. Each

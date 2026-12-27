@@ -29,7 +29,8 @@
     "/calendar/week",
     "/calendar/assistant",
     "/calendar/import",
-    "/calendar/regulars"
+    "/calendar/regulars",
+    "/calendar/new-client"
   ],
   "browser": {
     "themeKey": null,
