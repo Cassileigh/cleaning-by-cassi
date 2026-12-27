@@ -4,7 +4,18 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 drag to reschedule — release pending
+## December 27 best days for a new client — release pending
+
+`/calendar/new-client` takes a ZIP code or town, a duration and a repeat, and ranks weekdays and
+times over the next eight weeks by the driving they add. A chosen day carries into the new
+profile and then the booking form. No database change. Tested with synthetic calendars only.
+
+## December 27 drag to reschedule — verified
+
+[PR #200](https://github.com/Cassileigh/cleaning-by-cassi/pull/200) merged as
+`5a5f894fbe44f0ad124af7a2e1e43f861ff3372b`. The first Workers Build reached the 12-minute CI
+wait and was retried once after approval. The first Smoke run failed while the earlier release
+was still served; its re-run, Integrity and `/api/release` on both hostnames passed.
 
 A visit can be dragged to another day on the month or week, or moved with Move in the week.
 Either way opens the booking form already checked for clashes; nothing changes until Save.

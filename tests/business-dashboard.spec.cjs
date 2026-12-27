@@ -22,6 +22,7 @@ const privatePages = [
   '/calendar/assistant',
   '/calendar/import',
   '/calendar/regulars',
+  '/calendar/new-client',
 ];
 let clientId;
 let cleaningId;
@@ -735,6 +736,63 @@ test('the whole-month plan moves a client only after it is approved', async ({
   await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
 });
 
+test('someone new gets their best days, then a profile and a reviewed booking', async ({
+  page,
+}) => {
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+  } finally {
+    db.close();
+  }
+  const count = (table) => read(`SELECT COUNT(*) AS n FROM ${table}`)[0].n;
+  const before = count('clients');
+  await owner(page);
+  await visit(page, '/calendar/new-client');
+  await page.getByLabel('ZIP code or town').fill('Nowhere At All');
+  await page.getByRole('button', { name: 'Find the best days' }).click();
+  await expect(page.getByRole('alert')).toContainText('isn’t known');
+  await expect(page.getByLabel('ZIP code or town')).toHaveValue(
+    'Nowhere At All',
+  );
+  await page.getByLabel('ZIP code or town').fill('Neenah');
+  await page.getByLabel('How long').selectOption('120');
+  await page.getByLabel('Day they asked for').selectOption('3');
+  await page.getByRole('button', { name: 'Find the best days' }).click();
+  await expect(
+    page.getByRole('heading', { name: /^Every other Wednesday at/ }).first(),
+  ).toBeVisible();
+  expect(count('clients')).toBe(before);
+  expect(count('cleanings')).toBe(0);
+  await page
+    .getByRole('link', { name: /^Use this day/ })
+    .first()
+    .click();
+  const starts = new URL(page.url()).searchParams.get('starts');
+  await expect(page.getByLabel('Address', { exact: true })).toHaveValue(
+    'Neenah, WI',
+  );
+  await page
+    .getByLabel('Client name (required)', { exact: true })
+    .fill('Synthetic Newcomer');
+  await page.getByRole('button', { name: 'Save client', exact: true }).click();
+  await expect(page).toHaveURL(/\/calendar\/edit\?clientId=\d+&date=/);
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(starts);
+  await expect(page.getByLabel('Repeats')).toHaveValue('every-2-weeks');
+  expect(count('clients')).toBe(before + 1);
+  expect(count('cleanings')).toBe(0);
+  await page.locator('#cleaning > .actions').getByText('Save').click();
+  const anyway = page.getByRole('button', { name: 'Save it anyway' });
+  await expect(page.locator('.notice').or(anyway)).toBeVisible();
+  if (await anyway.isVisible()) await anyway.click();
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  expect(read('SELECT starts_on, client FROM cleanings')[0]).toMatchObject({
+    starts_on: starts,
+    client: 'Synthetic Newcomer',
+  });
+});
+
 test('a visit is moved by dragging or by Move, and only after review', async ({
   page,
 }) => {
@@ -833,6 +891,7 @@ for (const width of [320, 1440])
         `/calendar/assistant?month=2027-03&clientId=${clientId}`,
         '/calendar/assistant',
         '/calendar/import',
+        '/calendar/new-client',
       ]) {
         await visit(page, path);
         await expect(page.getByRole('heading', { level: 1 })).toBeVisible();

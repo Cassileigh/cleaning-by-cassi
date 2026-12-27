@@ -6,7 +6,7 @@ import places from './zip-places.json';
 // address is ever sent to a map service. They are estimates, and say so.
 const MILES_PER_DEGREE = 69;
 const ROADS_ARE_LONGER = 1.25;
-const UNKNOWN_DRIVE = 20;
+export const UNKNOWN_DRIVE = 20;
 const LONG_WAIT = 60;
 const LONG_DRIVE = 45;
 /** Driving saved that is worth suggesting a change for. */

@@ -1,0 +1,349 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  clock,
+  DURATIONS,
+  length,
+  longDay,
+  REPEATS,
+  weekday,
+} from '../../account/calendar';
+import {
+  askNewClientDays,
+  emptyNewClient,
+  LOOK_WEEKS,
+  type DayChoice,
+  type NewClientAnswer,
+} from '../../account/new-client-days';
+import { span } from '../../account/route';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return privateRedirect('/account', 303);
+
+let answer: NewClientAnswer | null = null;
+let failed = false;
+try {
+  if (Astro.request.method === 'POST') {
+    answer = await askNewClientDays(bindings.ACCOUNTS!, Astro.request);
+    if (answer.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: answer.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (answer.outcome === 'check') Astro.response.status = 400;
+  }
+} catch {
+  console.error('New client days could not be worked out.');
+  failed = true;
+  Astro.response.status = 503;
+}
+const fields =
+  answer && answer.outcome !== 'refused' ? answer.fields : emptyNewClient();
+const wrong = answer?.outcome === 'check';
+const found = answer?.outcome === 'days' ? answer : null;
+const names = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const once = found?.person.repeats === 'none';
+const often: Record<string, string> = {
+  none: '',
+  weekly: 'Every ',
+  'every-2-weeks': 'Every other ',
+  'every-4-weeks': 'Every fourth ',
+  monthly: 'Monthly on a ',
+};
+const next = (choice: DayChoice) =>
+  `/clients/edit?${new URLSearchParams({
+    starts: choice.starts,
+    time: choice.time,
+    place: found!.person.place,
+    minutes: String(found!.person.minutes),
+    frequency: found!.person.repeats,
+  })}`;
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Best days for a new client | Cleaning by Cassi"
+  description="Compare private schedule options for someone new."
+  noindex
+>
+  <div class="page">
+    <nav aria-label="Business pages">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/calendar">Calendar</a>
+      <a href="/clients">Clients</a>
+    </nav>
+    <h1>Where would someone new fit?</h1>
+    <p>
+      See which days add the least driving before you answer them. Nobody else
+      moves, and nothing here is saved.
+    </p>
+    {failed ? (
+      <p class="notice" role="alert">
+        This couldn’t be worked out right now. Please try again soon.
+      </p>
+    ) : (
+      <>
+        <form method="post">
+          <label for="place">
+            ZIP code or town
+            <input
+              id="place"
+              name="place"
+              value={fields.place}
+              maxlength="60"
+              autocomplete="off"
+              required
+              aria-invalid={wrong ? 'true' : undefined}
+              aria-describedby={wrong ? 'place-problem' : 'place-hint'}
+            />
+          </label>
+          {wrong ? (
+            <p class="problem" id="place-problem" role="alert">
+              That place isn’t known here. Try the ZIP code, or a Wisconsin town
+              within about 75 miles.
+            </p>
+          ) : (
+            <p class="hint" id="place-hint">
+              No name or street needed yet.
+            </p>
+          )}
+          <div class="row">
+            <label for="minutes">
+              How long
+              <select id="minutes" name="minutes">
+                {DURATIONS.map((minutes) => (
+                  <option
+                    value={minutes}
+                    selected={String(minutes) === fields.minutes}
+                  >
+                    {length(minutes)}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label for="repeats">
+              How often
+              <select id="repeats" name="repeats">
+                {REPEATS.map(([value, name]) => (
+                  <option value={value} selected={value === fields.repeats}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label for="day">
+              Day they asked for
+              <select id="day" name="day">
+                <option value="">Any weekday</option>
+                {[1, 2, 3, 4, 5].map((day) => (
+                  <option value={day} selected={String(day) === fields.day}>
+                    {names[day]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+          <button>Find the best days</button>
+        </form>
+        {found && (
+          <section aria-labelledby="days-title">
+            <h2 id="days-title">
+              {found.choices.length
+                ? 'Best days first'
+                : 'Nothing fits as it is'}
+            </h2>
+            {found.choices.length ? (
+              found.alone !== null && (
+                <p>
+                  A trip there and back with nothing else that day is about{' '}
+                  {span(found.alone)} of driving.
+                </p>
+              )
+            ) : (
+              <p role="status">
+                No weekday between 8 AM and 6 PM has room for this. Try a
+                shorter visit, another day, or a different repeat.
+              </p>
+            )}
+            <ol>
+              {found.choices.map((choice) => (
+                <li>
+                  <h3>
+                    {once
+                      ? longDay(choice.starts)
+                      : `${often[found.person.repeats]}${names[weekday(choice.starts)]}`}{' '}
+                    at {clock(choice.time)}
+                  </h3>
+                  {!once && <p>Starting {longDay(choice.starts)}</p>}
+                  <p>
+                    <strong>
+                      {choice.added > 0
+                        ? `Adds about ${span(choice.added)} of driving${once ? '' : ' a visit'}`
+                        : 'Adds no driving'}
+                    </strong>
+                    {!choice.known &&
+                      ', though a nearby visit has no ZIP code or town, so this is a rough guess'}
+                  </p>
+                  <p class="hint">
+                    {choice.shared === 0
+                      ? once
+                        ? 'You have nothing else that day.'
+                        : 'You have nothing else on those days yet.'
+                      : once
+                        ? 'You’re already out that day.'
+                        : `You’re already out on ${choice.shared} of the ${choice.visits} days checked.`}
+                  </p>
+                  {choice.clashes.length > 0 && (
+                    <p class="problem">
+                      Clashes on {choice.clashes.map(longDay).join(' and ')}.
+                      Move or skip {choice.clashes.length === 1 ? 'it' : 'them'}{' '}
+                      after booking.
+                    </p>
+                  )}
+                  <a class="use" href={next(choice)}>
+                    Use this day
+                    <span class="sr-only">
+                      : {longDay(choice.starts)} at {clock(choice.time)}
+                    </span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        <p class="hint">
+          Checks the next {LOOK_WEEKS} weeks around your bookings, Apple events
+          and personal time. Drives are estimates from ZIP codes and towns, not
+          real routes.
+        </p>
+      </>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .page {
+    max-width: 44rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    margin-top: 2rem;
+    font-size: 1.8rem;
+  }
+  h3 {
+    margin: 0 0 0.5rem;
+    font-size: 1.4rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+  nav a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+  }
+  label {
+    display: block;
+    flex: 1 1 11rem;
+    min-width: 0;
+    font-weight: 600;
+  }
+  .row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem;
+    margin: 1rem 0 1.5rem;
+  }
+  input,
+  select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    box-sizing: border-box;
+    margin-top: 0.35rem;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: inherit;
+  }
+  button,
+  .use {
+    display: inline-flex;
+    align-items: center;
+    min-height: 48px;
+    padding: 0 1.5rem;
+    border: 0;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    cursor: pointer;
+  }
+  ol {
+    display: grid;
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  li {
+    min-width: 0;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface-soft);
+  }
+  li p {
+    margin: 0.25rem 0;
+  }
+  .use {
+    margin-top: 0.75rem;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .problem {
+    color: var(--emphasis);
+    font-weight: 600;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+</style>
