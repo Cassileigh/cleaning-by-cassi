@@ -1,0 +1,580 @@
+const { test, expect } = require('@playwright/test');
+const axe = require('axe-core');
+const { createHash } = require('node:crypto');
+const { readFileSync, readdirSync, realpathSync } = require('node:fs');
+const { DatabaseSync } = require('node:sqlite');
+const { join, resolve, relative, isAbsolute } = require('node:path');
+
+const origin = 'http://127.0.0.1:4321';
+const root = resolve(__dirname, '..');
+const tokens = {
+  owner: 'd'.repeat(64),
+  customer: 'e'.repeat(64),
+  disabled: 'f'.repeat(64),
+};
+const privatePages = [
+  '/dashboard',
+  '/clients',
+  '/clients/edit',
+  '/business',
+  '/calendar/week',
+  '/calendar/blocks',
+  '/calendar/assistant',
+  '/calendar/import',
+];
+let clientId;
+let cleaningId;
+
+// This suite resets only the loopback preview's throwaway D1 state. Run it with
+// other SQLite-writing browser suites using --workers=1, never a deployed DB.
+function open() {
+  if (origin !== 'http://127.0.0.1:4321')
+    throw Error('Only the local preview may be seeded');
+  const state = resolve(root, '.cloudflare/state');
+  const folder = realpathSync(join(state, 'v3/d1/miniflare-D1DatabaseObject'));
+  const inside = relative(state, folder);
+  if (inside.startsWith('..') || isAbsolute(inside))
+    throw Error('Database folder escaped local preview state');
+  const files = readdirSync(folder).filter((name) =>
+    /^[a-f0-9]{64}\.sqlite$/.test(name),
+  );
+  if (files.length !== 1)
+    throw Error('Expected exactly one local preview account database');
+  const file = realpathSync(join(folder, files[0]));
+  if (
+    relative(folder, file).startsWith('..') ||
+    isAbsolute(relative(folder, file))
+  )
+    throw Error('Database escaped preview folder');
+  const db = new DatabaseSync(file);
+  db.exec('PRAGMA busy_timeout = 5000');
+  return db;
+}
+function read(sql, ...values) {
+  const db = open();
+  try {
+    return db.prepare(sql).all(...values);
+  } finally {
+    db.close();
+  }
+}
+function seed() {
+  const db = open();
+  try {
+    db.exec('PRAGMA foreign_keys = OFF');
+    const tables = db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'",
+      )
+      .all();
+    for (const { name } of tables)
+      db.exec(`DROP TABLE "${name.replaceAll('"', '""')}"`);
+    for (const file of readdirSync(join(root, 'migrations'))
+      .filter((name) => /^\d+_[a-z_]+\.sql$/.test(name))
+      .sort())
+      db.exec(readFileSync(join(root, 'migrations', file), 'utf8'));
+    db.exec('PRAGMA foreign_keys = ON');
+    const now = Date.now();
+    for (const [index, role] of ['owner', 'customer', 'disabled'].entries()) {
+      const id = index + 1;
+      db.prepare(
+        'INSERT INTO people (id,email,name,role,active,created_at) VALUES (?,?,?,?,?,?)',
+      ).run(
+        id,
+        `${role}@example.invalid`,
+        'Synthetic Owner',
+        role === 'customer' ? 'customer' : 'owner',
+        role === 'disabled' ? 0 : 1,
+        now,
+      );
+      db.prepare(
+        'INSERT INTO sessions (token_hash,public_id,person_id,device,created_at,last_seen_at,expires_at) VALUES (?,?,?,?,?,?,?)',
+      ).run(
+        createHash('sha256')
+          .update(JSON.stringify(['token', tokens[role]]))
+          .digest('hex'),
+        String(id).repeat(24),
+        id,
+        'Synthetic preview browser',
+        now,
+        now,
+        now + 3_600_000,
+      );
+    }
+  } finally {
+    db.close();
+  }
+}
+async function owner(page) {
+  // WebKit does not send Secure cookies over loopback HTTP. Only this disposable
+  // preview receives a synthetic session header; production keeps Secure cookies.
+  await page
+    .context()
+    .setExtraHTTPHeaders({ Cookie: `__Host-account=${tokens.owner}` });
+  await page.route('**/*', (route) => {
+    if (new URL(route.request().url()).origin !== origin) return route.abort();
+    return route.continue();
+  });
+  await page.context().addCookies([
+    {
+      name: '__Host-account',
+      value: tokens.owner,
+      url: 'https://127.0.0.1:4321',
+    },
+  ]);
+}
+async function visit(page, path) {
+  const response = await page.goto(origin + path);
+  expect(response.status()).toBe(200);
+  expect(new URL(page.url()).pathname).toBe(new URL(origin + path).pathname);
+  expect(response.headers()['cache-control']).toContain('no-store');
+  await expect(page.locator('link[rel="manifest"]')).toHaveAttribute(
+    'href',
+    '/team.webmanifest',
+  );
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+    'content',
+    /noindex/,
+  );
+  return response;
+}
+
+test.describe.configure({ mode: 'serial' });
+test.beforeAll(async ({ request }) => {
+  await request.get(`${origin}/account`, {
+    headers: { Cookie: `__Host-account=${tokens.owner}` },
+  });
+  seed();
+});
+
+test('every private page rejects signed-out, customer and disabled GET and POST requests', async ({
+  request,
+}) => {
+  for (const role of [null, 'customer', 'disabled']) {
+    for (const path of privatePages) {
+      for (const method of ['GET', 'POST']) {
+        const response = await request.fetch(origin + path, {
+          method,
+          headers: {
+            Origin: origin,
+            ...(role ? { Cookie: `__Host-account=${tokens[role]}` } : {}),
+          },
+          ...(method === 'POST'
+            ? { form: { action: 'save', label: 'Must not save' } }
+            : {}),
+          maxRedirects: 0,
+        });
+        expect(
+          response.status(),
+          `${role || 'signed out'} ${method} ${path}`,
+        ).toBe(303);
+        expect(response.headers().location).toBe('/account');
+        expect(response.headers()['cache-control']).toContain('no-store');
+      }
+    }
+  }
+  expect(read('SELECT COUNT(*) AS count FROM clients')[0].count).toBe(0);
+  expect(read('SELECT COUNT(*) AS count FROM business_records')[0].count).toBe(
+    0,
+  );
+});
+
+test('client creation and editing preserve a linked booking snapshot and archive safely', async ({
+  page,
+}) => {
+  await owner(page);
+  await visit(page, '/clients/edit');
+  await page
+    .getByLabel('Client name (required)', { exact: true })
+    .fill('Synthetic <i>Home</i>');
+  await page.getByLabel('Phone', { exact: true }).fill('9205550123');
+  await page
+    .getByLabel('Email', { exact: true })
+    .fill('synthetic@example.invalid');
+  await page
+    .getByLabel('Address', { exact: true })
+    .fill('1 Synthetic Street, 54952');
+  await page
+    .getByRole('combobox', { name: 'Frequency', exact: true })
+    .selectOption('none');
+  await page.getByLabel('Preferred start time').fill('09:00');
+  await page.getByLabel('Usual cleaning time (minutes)').fill('120');
+  await page.getByLabel('Agreed cleaning rate ($)').fill('125.29');
+  await page.getByRole('button', { name: 'Save client', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Client profile saved.');
+  clientId = Number(new URL(page.url()).searchParams.get('id'));
+  expect(clientId).toBeGreaterThan(0);
+  const before = read('SELECT COUNT(*) AS count FROM cleanings')[0].count;
+  await visit(page, `/calendar/edit?clientId=${clientId}&date=2027-03-02`);
+  await expect(page.getByLabel('Client', { exact: true })).toHaveValue(
+    'Synthetic <i>Home</i>',
+  );
+  await expect(page.getByLabel('Start time')).toHaveValue('09:00');
+  await expect(page.getByLabel('How long')).toHaveValue('120');
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
+  await page
+    .locator('#cleaning > .actions')
+    .getByRole('button', { name: 'See how it fits', exact: true })
+    .click();
+  await expect(page.locator('.fit')).toBeVisible();
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
+  await page
+    .locator('.fit')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  const booking = read(
+    'SELECT id,client_id,client,rate_cents FROM cleanings',
+  )[0];
+  cleaningId = booking.id;
+  expect(booking).toMatchObject({
+    client_id: clientId,
+    client: 'Synthetic <i>Home</i>',
+    rate_cents: 12529,
+  });
+  await visit(page, `/clients/edit?id=${clientId}`);
+  await page
+    .getByLabel('Client name (required)', { exact: true })
+    .fill('Synthetic Home Updated');
+  await page.getByLabel('Agreed cleaning rate ($)').fill('200.01');
+  await page.getByRole('button', { name: 'Save client', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Client profile saved.');
+  expect(
+    read(
+      'SELECT client,rate_cents,client_id FROM cleanings WHERE id=?',
+      cleaningId,
+    )[0],
+  ).toMatchObject({
+    client: 'Synthetic <i>Home</i>',
+    rate_cents: 12529,
+    client_id: clientId,
+  });
+  await visit(page, `/calendar/edit?id=${cleaningId}&on=2027-03-02`);
+  await page.getByLabel('Start time').fill('09:30');
+  await page
+    .locator('#cleaning > .actions')
+    .getByRole('button', { name: 'See how it fits', exact: true })
+    .click();
+  await expect(page.locator('.fit')).toBeVisible();
+  await page
+    .locator('.fit')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(page.locator('.notice')).toHaveText('Saved.');
+  expect(
+    read(
+      'SELECT rate_cents,client_id,start_time FROM cleanings WHERE id=?',
+      cleaningId,
+    )[0],
+  ).toMatchObject({
+    rate_cents: 12529,
+    client_id: clientId,
+    start_time: '09:30',
+  });
+  await visit(page, `/clients/edit?id=${clientId}`);
+  await page
+    .getByRole('button', { name: 'Archive client', exact: true })
+    .click();
+  await expect(
+    page.getByText('Archived. Past cleaning records are kept.', {
+      exact: false,
+    }),
+  ).toBeVisible();
+  expect(
+    read('SELECT active FROM clients WHERE id=?', clientId)[0].active,
+  ).toBe(0);
+  expect(
+    read('SELECT COUNT(*) AS count FROM cleanings WHERE id=?', cleaningId)[0]
+      .count,
+  ).toBe(1);
+  await visit(page, '/clients');
+  await expect(
+    page.getByRole('heading', { name: 'Synthetic Home Updated' }),
+  ).toHaveCount(0);
+  await visit(page, '/clients?archived=1');
+  await expect(
+    page.getByRole('link', { name: 'Synthetic Home Updated', exact: true }),
+  ).toBeVisible();
+});
+
+test('personal time holds a conflicting proposal without booking or generating money', async ({
+  page,
+}) => {
+  await owner(page);
+  await visit(page, '/calendar/blocks');
+  await page
+    .getByLabel('Title', { exact: true })
+    .fill('Synthetic personal appointment');
+  await page.getByLabel('First day').fill('2027-03-04');
+  await page.getByLabel('Last day').fill('2027-03-04');
+  await page.getByLabel('Start time').fill('10:00');
+  await page.getByLabel('Minutes unavailable').fill('120');
+  await page.getByRole('button', { name: 'Add time off' }).click();
+  await expect(
+    page.locator('li strong', { hasText: 'Synthetic personal appointment' }),
+  ).toBeVisible();
+  const count = read('SELECT COUNT(*) AS count FROM cleanings')[0].count;
+  await visit(page, '/calendar/edit?date=2027-03-04');
+  await page
+    .getByLabel('Client', { exact: true })
+    .fill('Synthetic blocked proposal');
+  await page.getByLabel('Start time').fill('10:30');
+  await page.getByLabel('How long').selectOption('60');
+  await page
+    .locator('#cleaning > .actions')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  await expect(
+    page
+      .locator('.warn')
+      .filter({
+        hasText: /Synthetic personal appointment|time off|unavailable/i,
+      })
+      .first(),
+  ).toBeVisible();
+  await expect(page.getByText('Not saved yet.', { exact: true })).toBeVisible();
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(count);
+  expect(read('SELECT COUNT(*) AS count FROM business_records')[0].count).toBe(
+    0,
+  );
+});
+
+test('business totals separate planned and actual while a calculator POST saves no record', async ({
+  page,
+}) => {
+  await owner(page);
+  const path = '/business?from=2027-03-01&to=2027-03-31';
+  async function add(type, amount, miles, status, label) {
+    await visit(page, path);
+    const form = page.locator('form').filter({
+      has: page.getByRole('button', { name: 'Save record', exact: true }),
+    });
+    await form
+      .getByRole('combobox', { name: 'Type', exact: true })
+      .selectOption(type);
+    await form.getByLabel('Date', { exact: true }).fill('2027-03-02');
+    await form.getByLabel('Description', { exact: true }).fill(label);
+    await form.locator('[name="amount"]').fill(amount);
+    await form.locator('[name="miles"]').fill(miles);
+    await form
+      .getByRole('combobox', { name: 'Status', exact: true })
+      .selectOption(status);
+    await form
+      .getByRole('button', { name: 'Save record', exact: true })
+      .click();
+    await expect(
+      page.locator('.records strong', { hasText: label }),
+    ).toBeVisible();
+  }
+  await add('income', '200.29', '0', 'actual', 'Synthetic income');
+  await add('expense', '10.07', '0', 'actual', 'Synthetic expense');
+  await add('mileage', '0', '12.3', 'actual', 'Synthetic miles');
+  await add('income', '500', '0', 'planned', 'Synthetic planned');
+  const actual = page.locator('.totals article').filter({
+    has: page.getByRole('heading', { name: 'Actual', exact: true }),
+  });
+  const planned = page.locator('.totals article').filter({
+    has: page.getByRole('heading', { name: 'Planned', exact: true }),
+  });
+  await expect(actual).toContainText('$190.22');
+  await expect(actual).toContainText('12.3');
+  await expect(planned).toContainText('$500.00');
+  const before = read('SELECT COUNT(*) AS count FROM business_records')[0]
+    .count;
+  const form = page.locator('form').filter({
+    has: page.getByRole('button', { name: 'Calculate without saving' }),
+  });
+  for (const [key, value] of Object.entries({
+    revenue: '200',
+    distance: '100',
+    cleaningHours: '3',
+    driveMinutes: '60',
+    mpg: '25',
+    gas: '3.5',
+  }))
+    await form.locator(`[name="${key}"]`).fill(value);
+  await form.getByRole('button', { name: 'Calculate without saving' }).click();
+  await expect(
+    page.getByRole('definition').filter({ hasText: '$46.50' }),
+  ).toBeVisible();
+  await expect(page.locator('.estimate')).toContainText('$14.00');
+  await expect(page.locator('.estimate')).toContainText('$186.00');
+  expect(new URL(page.url()).searchParams.has('revenue')).toBe(false);
+  expect(read('SELECT COUNT(*) AS count FROM business_records')[0].count).toBe(
+    before,
+  );
+});
+
+test('a synthetic photo draft is reviewed before booking and cannot be saved twice', async ({
+  page,
+  request,
+}) => {
+  const draft = 'b'.repeat(64);
+  const db = open();
+  try {
+    const now = Date.now();
+    db.prepare('INSERT INTO planner_imports VALUES (?,1,?,?,?,?)').run(
+      draft,
+      '2027-03',
+      JSON.stringify([
+        {
+          client: 'Synthetic photo draft',
+          date: '2027-03-08',
+          time: '09:00',
+          minutes: 60,
+        },
+      ]),
+      now,
+      now + 86400000,
+    );
+  } finally {
+    db.close();
+  }
+  const count = read('SELECT COUNT(*) AS count FROM cleanings')[0].count;
+  await owner(page);
+  await visit(page, `/calendar/import?draft=${draft}`);
+  await page.getByRole('link', { name: 'Review this cleaning' }).click();
+  await expect(page.getByLabel('Client', { exact: true })).toHaveValue(
+    'Synthetic photo draft',
+  );
+  await page
+    .locator('#cleaning > .actions')
+    .getByRole('button', { name: 'See how it fits', exact: true })
+    .click();
+  expect(
+    read('SELECT COUNT(*) AS count FROM planner_import_claims')[0].count,
+  ).toBe(0);
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(count);
+  await page
+    .locator('.fit')
+    .getByRole('button', { name: 'Save', exact: true })
+    .click();
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(
+    count + 1,
+  );
+  await visit(page, `/calendar/import?draft=${draft}`);
+  await expect(
+    page.getByText('Already saved from this draft', { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole('link', { name: 'Review this cleaning' }),
+  ).toHaveCount(0);
+  const duplicate = await request.post(`${origin}/calendar/edit`, {
+    headers: { Origin: origin, Cookie: `__Host-account=${tokens.owner}` },
+    form: {
+      draft,
+      row: '0',
+      do: 'anyway',
+      client: 'Synthetic photo draft',
+      date: '2027-03-08',
+      time: '09:00',
+      minutes: '60',
+      repeats: 'none',
+      until: '',
+      phone: '',
+      address: '',
+      notes: '',
+    },
+    maxRedirects: 0,
+  });
+  expect(duplicate.status()).toBe(409);
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(
+    count + 1,
+  );
+});
+
+test('monthly suggestions open the review form without booking anything', async ({
+  page,
+  request,
+}) => {
+  const response = await request.post(`${origin}/clients/edit`, {
+    headers: { Origin: origin, Cookie: `__Host-account=${tokens.owner}` },
+    form: {
+      do: 'save',
+      name: 'Synthetic scheduling profile',
+      address: '54952',
+      frequency: 'weekly',
+      minutes: '60',
+      preferred_time: '09:00',
+      flexibility: 'flexible',
+      rate: '80',
+    },
+    maxRedirects: 0,
+  });
+  expect(response.status()).toBe(303);
+  const id = new URL(response.headers().location, origin).searchParams.get(
+    'id',
+  );
+  const before = read('SELECT COUNT(*) AS count FROM cleanings')[0].count;
+  await owner(page);
+  await visit(page, `/calendar/assistant?month=2027-03&clientId=${id}`);
+  const review = page
+    .getByRole('link', { name: 'Review this pattern' })
+    .first();
+  const href = new URL(await review.getAttribute('href'), origin);
+  await review.click();
+  await expect(page.getByLabel('Client', { exact: true })).toHaveValue(
+    'Synthetic scheduling profile',
+  );
+  await expect(page.getByLabel('Date', { exact: true })).toHaveValue(
+    href.searchParams.get('date'),
+  );
+  await expect(page.getByLabel('Start time', { exact: true })).toHaveValue(
+    href.searchParams.get('time'),
+  );
+  await expect(
+    page.getByRole('combobox', { name: 'Repeats', exact: true }),
+  ).toHaveValue('weekly');
+  expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
+});
+
+for (const width of [320, 1440])
+  for (const colorScheme of ['light', 'dark']) {
+    test(`private workspace fits ${width}px in ${colorScheme} with accessible real controls`, async ({
+      page,
+    }) => {
+      await owner(page);
+      await page.setViewportSize({ width, height: 900 });
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.addInitScript({ content: axe.source });
+      for (const path of [
+        '/dashboard',
+        '/clients?archived=1',
+        `/clients/edit?id=${clientId}`,
+        '/business?from=2027-03-01&to=2027-03-31',
+        '/calendar/week',
+        '/calendar/blocks',
+        `/calendar/assistant?month=2027-03&clientId=${clientId}`,
+        '/calendar/import',
+      ]) {
+        await visit(page, path);
+        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+        expect(
+          await page.evaluate(
+            () => document.documentElement.scrollWidth <= innerWidth,
+          ),
+          path,
+        ).toBe(true);
+        const violations = await page.evaluate(async () =>
+          (await axe.run()).violations.map(({ id, nodes }) => ({
+            id,
+            nodes: nodes.map((node) => node.target),
+          })),
+        );
+        expect(violations, path).toEqual([]);
+        if (path === '/dashboard')
+          await page.screenshot({
+            path: test.info().outputPath('dashboard.png'),
+            fullPage: true,
+          });
+        if (path === '/calendar/import') {
+          await expect(
+            page.getByText('The photo reader has not been enabled.', {
+              exact: false,
+            }),
+          ).toBeVisible();
+          await expect(page.locator('input[type="file"]')).toHaveCount(0);
+        }
+      }
+    });
+  }

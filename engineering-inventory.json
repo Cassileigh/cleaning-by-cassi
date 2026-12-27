@@ -996,6 +996,83 @@
     "tests/push-engine.spec.cjs": {
       "kind": "shared",
       "reason": "Byte-identical browser tests for push notifications."
+    },
+    "src/account/planner-import.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only bounded Cloudflare photo extraction and owner-reviewed draft storage; no autonomous actions.",
+      "engines": ["readBoundedBody", "validCalendarDate"]
+    },
+    "src/account/business-records.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only private financial and mileage records; shared validation and bounded forms.",
+      "engines": ["parseFormRequest", "validateFields"]
+    },
+    "src/account/scheduling-assistant.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only recurring schedule comparisons using the existing calendar and route rules.",
+      "engines": ["visitDays", "planDay"]
+    },
+    "src/account/schedule.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only personal time restrictions; shared bounded forms and validation.",
+      "engines": ["parseFormRequest", "validateFields"]
+    },
+    "src/account/clients.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only client records and scheduling preferences; shared bounded parsing and field validation.",
+      "engines": ["parseFormRequest", "validateFields"]
+    },
+    "src/pages/dashboard.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/clients/index.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/clients/edit.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/business/index.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/blocks.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/week.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/assistant.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/calendar/import.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "tests/clients.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/business-records.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/scheduling-assistant.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/planner-import.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/business-dashboard.spec.cjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     }
   }
 }

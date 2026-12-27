@@ -24,6 +24,12 @@ function open() {
 function seed() {
   const db = open();
   for (const table of [
+    'planner_import_claims',
+    'planner_imports',
+    'planner_import_usage',
+    'visit_completion',
+    'time_blocks',
+    'business_records',
     'push_devices',
     'passkey_challenges',
     'passkeys',
@@ -31,6 +37,7 @@ function seed() {
     'apple_calendar',
     'skipped_visits',
     'cleanings',
+    'clients',
     'sessions',
     'sign_in_codes',
     'people',
@@ -364,4 +371,9 @@ test('an owner’s pages install the calendar app, and alerts wait for their key
     '/team.webmanifest',
   );
   await expect(page.locator('[data-push]')).toHaveCount(0);
+});
+
+// One serial file owns the local D1 resets in accessibility CI.
+test.describe('Private business workspace', () => {
+  require('./business-dashboard.spec.cjs');
 });

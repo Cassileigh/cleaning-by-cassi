@@ -1,16 +1,66 @@
 # Cleaning by Cassi — current state
 
-Updated December 24, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated December 27, 2026; September 30 consolidation retained. This is the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 24 push alerts Apple accepts — release pending
+## December 27 business dashboard — release pending
 
-A sister project saw Apple refuse one alert with HTTP 400 while accepting another sent in
-the same second. The likely cause is the optional `Topic` header, which must be well-formed
-base64url. Quote alerts used a random one, so some could have been refused although "Send a
-test" worked. The shared engine no longer sends it and logs Apple's one-word reason for a
-refusal. Not yet confirmed with a real quote.
+The first full preparation passed 382 of 383 tests but failed the existing busy-year
+calendar-reader budget at 1.23 seconds (limit 1 second). The failed log is retained.
+The paired reader now reuses matching recurrence expansions within one read; dates
+added/excluded by one event remain independent. The isolated reader suite passed
+after this code change with the original budget; final full checks remain required.
+
+The next preparation passed all 384 regression tests and the build, then type checking
+found eight new pages using an unsupported `team` layout prop. They now use the current
+`manifest="/team.webmanifest"` contract; browser checks assert the private app manifest.
+That failed preparation is retained; the corrected candidate requires fresh preparation.
+
+Coordination: [#188](https://github.com/Cassileigh/cleaning-by-cassi/issues/188).
+Baseline `dc4c015322dd7e9466ca7e218f480ad5b978845c` includes concurrent push work;
+named local stashes preserve the earlier candidate. Existing owner sign-in,
+passkeys, D1, Apple events, Central dates and quote protections are reused.
+
+Adds a private dashboard, stable client profiles/preferences, a week view, personal
+time ranges, completion, monthly recurring-pattern comparisons, planned/actual
+money and mileage records, and a private fuel calculator. Bookings keep contact/rate
+snapshots. Names never auto-link records. Nested overlaps are detected. Shorter-order
+suggestions leave Apple events fixed and are suppressed on days with personal blocks.
+
+The owner chose Cloudflare storage and AI. Bounded photo extraction creates strict,
+owner-reviewed drafts, never bookings. No photo is stored here. Drafts expire after
+24 hours; physical cleanup occurs on the next successful import. Each row is claimed
+atomically with its final booking. Model output cannot invoke tools or take actions.
+
+Review before release found and fixed: linking a client to an existing booking kept a $0
+rate; a link could not be removed; correcting a completed visit in a repeating series lost
+its completed mark; the new privacy wording sat under "Questions or corrections"; and the
+dashboard offered the photo reader while it is off. Regression tests cover the first three.
+
+Migrations `0007`–`0010` are applied to production (see the runbook for the bookmark). No
+account, model, real client data, photo, quote, email or push was changed or sent. AI remains
+disabled pending account usage/free-plan verification and any model agreement by the owner.
+The two-attempt daily cap cannot guarantee account-wide zero AI charges. Production and
+human acceptance remain pending.
+
+Drag-and-drop, global multi-client optimization, client-linked payment reconciliation,
+quote conversion and street-level routing are not implemented. Booking changes use
+the review form. Travel is explicitly ZIP-based. The assistant compares bounded
+patterns for one client across the month, then rechecks 90 days in the booking form;
+it cannot certify global optimality or actual savings without real data/road routes.
+The optional shared AI declaration is paired with AlienX
+[#249](https://github.com/AlienX420710/alienx-smarthome/issues/249); AlienX has no
+planner flag, new AI binding, calendar or client access. Both releases remain separate.
+
+## December 24 push alerts Apple accepts — verified
+
+[PR #190](https://github.com/Cassileigh/cleaning-by-cassi/pull/190) merged as
+`dc4c015322dd7e9466ca7e218f480ad5b978845c`. Its first main Safari job got no Mac and passed
+on a re-run; the first Workers Build reached the 12-minute CI wait and was retried once after
+approval. Smoke, Integrity and `/api/release` on both hostnames passed. It removes the
+optional `Topic` header, the likely cause of an Apple refusal seen in a sister project, and
+logs Apple's one-word reason. Not yet confirmed with a real quote.
 
 ## December 24 quote alerts — verified
 

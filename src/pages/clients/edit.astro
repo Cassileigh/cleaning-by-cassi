@@ -1,0 +1,519 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  localDay,
+  addDays,
+  listVisits,
+  longDay,
+  clock,
+  type Visit,
+} from '../../account/calendar';
+import {
+  changeClient,
+  clientFields,
+  CLIENT_FREQUENCIES,
+  CLIENT_PROBLEMS,
+  defaultClientFields,
+  findClient,
+  type Client,
+  type ClientFields,
+} from '../../account/clients';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+let client: Client | null = null;
+let fields = defaultClientFields();
+let problems: (keyof ClientFields)[] = [];
+let failed = false;
+let missing = false;
+let history: Visit[] = [];
+let cancelled: { visit_on: string }[] = [];
+try {
+  const id = Astro.url.searchParams.get('id');
+  if (id !== null) {
+    client = await findClient(bindings.ACCOUNTS!, id);
+    if (client) fields = clientFields(client);
+    else {
+      missing = true;
+      Astro.response.status = 404;
+    }
+  }
+  if (Astro.request.method === 'POST' && !missing) {
+    const result = await changeClient(
+      bindings.ACCOUNTS!,
+      owner.id,
+      Astro.request,
+    );
+    if (result.outcome === 'done')
+      return privateRedirect(`/clients/edit?id=${result.id}&saved=1`, 303);
+    if (result.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: result.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    ({ fields, problems } = result);
+    Astro.response.status = 400;
+  }
+  if (client) {
+    const today = localDay();
+    history = (
+      await listVisits(
+        bindings.ACCOUNTS!,
+        addDays(today, -365),
+        addDays(today, 90),
+      )
+    ).filter((visit) => visit.client_id === client!.id);
+    cancelled = (
+      await bindings
+        .ACCOUNTS!.prepare(
+          'SELECT visit_on FROM skipped_visits JOIN cleanings ON cleanings.id = skipped_visits.cleaning_id WHERE cleanings.client_id = ? AND visit_on BETWEEN ? AND ? ORDER BY visit_on DESC',
+        )
+        .bind(client.id, addDays(today, -365), addDays(today, 90))
+        .all<{ visit_on: string }>()
+    ).results;
+  }
+} catch {
+  console.error('Client profile could not be saved or read.');
+  failed = true;
+  Astro.response.status = 503;
+}
+const days = [
+  'Sunday',
+  'Monday',
+  'Tuesday',
+  'Wednesday',
+  'Thursday',
+  'Friday',
+  'Saturday',
+];
+const textFields = [
+  ['name', 'Client name', 'text', 100],
+  ['phone', 'Phone', 'tel', 40],
+  ['email', 'Email', 'email', 254],
+  ['address', 'Address', 'text', 250],
+] as const;
+const invalid = (name: keyof ClientFields) =>
+  problems.includes(name)
+    ? { 'aria-invalid': 'true' as const, 'aria-describedby': `${name}-problem` }
+    : {};
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Client Profile | Cleaning by Cassi"
+  description="Private Cleaning by Cassi client contact details and preferences."
+  noindex
+>
+  <div class="client-page">
+    <nav aria-label="Business pages">
+      <a href="/dashboard">← Dashboard</a>
+      <a href="/clients">All clients</a>
+    </nav>
+    <h1>
+      {missing ? 'Client not found' : client ? client.name : 'Add a client'}
+    </h1>
+    {missing && (
+      <p>
+        This profile could not be found. Return to the client list to choose a
+        profile.
+      </p>
+    )}
+    {failed && (
+      <p class="notice" role="alert">
+        This profile can’t be opened or saved right now. Please try again soon.
+      </p>
+    )}
+    {!failed && !missing && (
+      <>
+        {Astro.request.method === 'GET' &&
+          Astro.url.searchParams.get('saved') === '1' && (
+            <p class="notice" role="status">
+              Client profile saved.
+            </p>
+          )}
+        {client && !client.active && (
+          <p class="notice">
+            Archived. Past cleaning records are kept. Reactivate this client
+            before scheduling another cleaning.
+          </p>
+        )}
+        {problems.length > 0 && (
+          <div class="notice" role="alert">
+            <p>Please check these details:</p>
+            <ul>
+              {problems.map((name) => (
+                <li>
+                  <a href={`#${name}`}>{CLIENT_PROBLEMS[name]}</a>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <form method="post">
+          <input type="hidden" name="id" value={fields.id} />
+          <input type="hidden" name="active" value={fields.active} />
+          <h2>Contact details</h2>
+          {textFields.map(([name, label, type, max]) => (
+            <label for={name}>
+              {label}
+              {name === 'name' ? ' (required)' : ''}
+              <input
+                id={name}
+                name={name}
+                type={type}
+                maxlength={max}
+                value={fields[name]}
+                required={name === 'name'}
+                autocomplete="off"
+                {...invalid(name)}
+              />
+              {problems.includes(name) && (
+                <span id={`${name}-problem`} class="error">
+                  {CLIENT_PROBLEMS[name]}
+                </span>
+              )}
+            </label>
+          ))}
+          <h2>Cleaning preferences</h2>
+          <p class="hint">
+            These help plan a visit. Saving preferences does not create or move
+            a cleaning.
+          </p>
+          <label for="frequency">
+            Frequency
+            <select id="frequency" name="frequency" {...invalid('frequency')}>
+              {CLIENT_FREQUENCIES.map(([value, label]) => (
+                <option value={value} selected={fields.frequency === value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div class="pair">
+            <label for="preferred_day">
+              Preferred day
+              <select
+                id="preferred_day"
+                name="preferred_day"
+                {...invalid('preferred_day')}
+              >
+                <option value="" selected={!fields.preferred_day}>
+                  No preference
+                </option>
+                {days.map((day, index) => (
+                  <option
+                    value={index}
+                    selected={fields.preferred_day === String(index)}
+                  >
+                    {day}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label for="preferred_time">
+              Preferred start time
+              <input
+                id="preferred_time"
+                name="preferred_time"
+                type="time"
+                value={fields.preferred_time}
+                {...invalid('preferred_time')}
+              />
+            </label>
+          </div>
+          <div class="pair">
+            <label for="minutes">
+              Usual cleaning time (minutes)
+              <input
+                id="minutes"
+                name="minutes"
+                type="number"
+                min="30"
+                max="720"
+                step="1"
+                value={fields.minutes}
+                required
+                {...invalid('minutes')}
+              />
+            </label>
+            <label for="rate">
+              Agreed cleaning rate ($)
+              <input
+                id="rate"
+                name="rate"
+                type="number"
+                min="0"
+                max="1000000"
+                step="0.01"
+                value={fields.rate}
+                inputmode="decimal"
+                {...invalid('rate')}
+              />
+            </label>
+          </div>
+          <p class="hint">
+            A blank rate counts as $0 in planning totals. Update it once agreed.
+            This is a planning amount, not a payment record.
+          </p>
+          <label for="flexibility">
+            Scheduling flexibility
+            <select
+              id="flexibility"
+              name="flexibility"
+              {...invalid('flexibility')}
+            >
+              <option value="fixed" selected={fields.flexibility === 'fixed'}>
+                Keep the agreed day and time
+              </option>
+              <option value="day" selected={fields.flexibility === 'day'}>
+                Day can change; keep the time
+              </option>
+              <option value="time" selected={fields.flexibility === 'time'}>
+                Time can change; keep the day
+              </option>
+              <option
+                value="flexible"
+                selected={fields.flexibility === 'flexible'}
+              >
+                Day and time can change
+              </option>
+            </select>
+          </label>
+          <label for="zone">
+            Planning zone
+            <select id="zone" name="zone" {...invalid('zone')}>
+              <option value="" selected={!fields.zone}>
+                Unassigned
+              </option>
+              {['A', 'B', 'C', 'D', 'E'].map((zone) => (
+                <option value={zone} selected={fields.zone === zone}>
+                  Zone {zone}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p class="hint">
+            Preliminary groups: A — Appleton, Grand Chute, Greenville; B —
+            Neenah, Menasha, Fox Crossing; C — Kaukauna, Little Chute, Combined
+            Locks, Darboy; D — Oshkosh, Winneconne, Larsen, Winchester; E —
+            Hortonville, New London. These labels do not restrict booking days.
+          </p>
+          <label for="pets">
+            Pets
+            <textarea
+              id="pets"
+              name="pets"
+              rows="3"
+              maxlength="500"
+              {...invalid('pets')}
+            >{fields.pets}</textarea>
+          </label>
+          <label for="notes">
+            Cleaning notes
+            <textarea
+              id="notes"
+              name="notes"
+              rows="4"
+              maxlength="1000"
+              aria-describedby={
+                problems.includes('notes')
+                  ? 'notes-hint notes-problem'
+                  : 'notes-hint'
+              }
+              aria-invalid={problems.includes('notes') ? 'true' : undefined}
+            >{fields.notes}</textarea>
+          </label>
+          <p class="hint" id="notes-hint">
+            Leave out door codes, alarm codes and other access secrets.
+          </p>
+          {problems
+            .filter((name) => !textFields.some(([key]) => key === name))
+            .map((name) => (
+              <p class="error" id={`${name}-problem`}>
+                {CLIENT_PROBLEMS[name]}
+              </p>
+            ))}
+          <button type="submit" name="do" value="save">
+            Save client
+          </button>
+        </form>
+        {client && (
+          <div class="profile-actions">
+            {!!client.active && (
+              <a href={`/calendar/edit?clientId=${client.id}`}>
+                Schedule cleaning
+              </a>
+            )}
+            <form method="post">
+              <input type="hidden" name="id" value={client.id} />
+              <button
+                class="quiet"
+                type="submit"
+                name="do"
+                value={client.active ? 'archive' : 'reactivate'}
+              >
+                {client.active ? 'Archive client' : 'Reactivate client'}
+              </button>
+            </form>
+          </div>
+        )}
+        {client && (
+          <section aria-labelledby="history-title">
+            <h2 id="history-title">Service history &amp; next visits</h2>
+            <p class="hint">
+              Linked visits from the past year and next 90 days. Earlier
+              bookings stay separate until you link them to this profile.
+            </p>
+            {history.length ? (
+              <ul>
+                {history.slice(-40).map((visit) => (
+                  <li>
+                    <a href={`/calendar/edit?id=${visit.id}&on=${visit.on}`}>
+                      {longDay(visit.on)} · {clock(visit.start_time)}
+                    </a>{' '}
+                    ·{' '}
+                    {visit.completed
+                      ? 'Completed'
+                      : visit.on < localDay()
+                        ? 'Past — completion not recorded'
+                        : 'Upcoming'}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p>No linked visits in this period.</p>
+            )}
+            {cancelled.length > 0 && (
+              <>
+                <h3>Canceled individual visits</h3>
+                <ul>
+                  {cancelled.slice(0, 20).map((visit) => (
+                    <li>{longDay(visit.visit_on)} · Canceled</li>
+                  ))}
+                </ul>
+              </>
+            )}
+            <p>
+              <a href="/business">Open payment and mileage records</a>. Booking
+              rates and completion are separate from money actually received.
+            </p>
+          </section>
+        )}
+      </>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .client-page {
+    max-width: 40rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+    overflow-wrap: anywhere;
+  }
+  h2 {
+    font-size: 1.5rem;
+    margin: 1.5rem 0 0.5rem;
+  }
+  nav,
+  .profile-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  label {
+    display: block;
+    margin: 0.9rem 0;
+    font-size: 0.95rem;
+    font-weight: 600;
+  }
+  input,
+  select,
+  textarea {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    margin-top: 0.3rem;
+    padding: 0.7rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    color: var(--ink);
+    background: var(--surface-solid);
+    font: inherit;
+  }
+  textarea {
+    resize: vertical;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0 1rem;
+  }
+  button {
+    min-height: 44px;
+    padding: 0.7rem 1.2rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--surface-solid);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .quiet {
+    background: var(--surface-solid);
+    color: var(--accent);
+  }
+  .profile-actions {
+    margin-top: 1.5rem;
+    border-top: 1px solid var(--border);
+    padding-top: 1rem;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .notice {
+    padding: 0.9rem 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-soft);
+  }
+  .notice p {
+    margin-bottom: 0.3rem;
+  }
+  .notice ul {
+    margin: 0;
+  }
+  .error {
+    display: block;
+    color: var(--emphasis);
+    font-size: 0.85rem;
+  }
+  @media (max-width: 520px) {
+    .pair {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

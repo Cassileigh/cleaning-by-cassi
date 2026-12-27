@@ -101,6 +101,11 @@ const seen = new Intl.DateTimeFormat('en-US', {
       <>
         <p class="lead">You’re signed in as {person.email}.</p>
         {person.role === 'owner' && (
+          <a class="open" href="/dashboard">
+            Open your business dashboard
+          </a>
+        )}
+        {person.role === 'owner' && (
           <a class="open" href="/calendar">
             Open the calendar
           </a>

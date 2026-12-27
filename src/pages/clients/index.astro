@@ -1,0 +1,167 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import { listClients, type Client } from '../../account/clients';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return privateRedirect('/account', 303);
+const archived = Astro.url.searchParams.get('archived') === '1';
+let clients: Client[] = [];
+let failed = false;
+try {
+  clients = await listClients(bindings.ACCOUNTS!, archived);
+} catch {
+  console.error('Client list could not be read.');
+  Astro.response.status = 503;
+  failed = true;
+}
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Clients | Cleaning by Cassi"
+  description="Private Cleaning by Cassi client profiles."
+  noindex
+>
+  <div class="clients-page">
+    <a class="back" href="/dashboard">
+      ← Dashboard
+    </a>
+    <div class="heading">
+      <h1>Clients</h1>
+      <a class="add" href="/clients/edit">
+        Add a client
+      </a>
+    </div>
+    <p>
+      Contact details and preferences for planning a cleaning. Changing a
+      profile keeps past cleaning details as they were.
+    </p>
+    <nav aria-label="Client list">
+      <a href="/clients" aria-current={!archived ? 'page' : undefined}>
+        Active clients
+      </a>
+      <a
+        href="/clients?archived=1"
+        aria-current={archived ? 'page' : undefined}
+      >
+        Include archived
+      </a>
+    </nav>
+    {failed ? (
+      <p role="alert">
+        Clients can’t be opened right now. Please try again soon.
+      </p>
+    ) : clients.length ? (
+      <ul class="clients">
+        {clients.map((client) => (
+          <li>
+            <div class="client-heading">
+              <h2>
+                <a href={`/clients/edit?id=${client.id}`}>{client.name}</a>
+              </h2>
+              {!client.active && <span class="status">Archived</span>}
+            </div>
+            {client.address && <p>{client.address}</p>}
+            {client.phone && <p>{client.phone}</p>}
+            {client.email && <p>{client.email}</p>}
+            {client.zone && <p>Service zone {client.zone}</p>}
+            <div class="actions">
+              <a href={`/clients/edit?id=${client.id}`}>View profile</a>
+              {!!client.active && (
+                <a href={`/calendar/edit?clientId=${client.id}`}>
+                  Schedule cleaning
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+    ) : (
+      <p>
+        No {archived ? '' : 'active '}clients yet. Add a client to keep their
+        details together.
+      </p>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .clients-page {
+    max-width: 52rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    font-size: 1.5rem;
+    margin: 0;
+  }
+  .heading,
+  .client-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+  }
+  nav,
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1rem;
+  }
+  nav {
+    margin-block: 1rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  nav [aria-current] {
+    font-weight: 700;
+  }
+  .add {
+    padding: 0.6rem 1rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+  }
+  .clients {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+    gap: 1rem;
+    list-style: none;
+    padding: 0;
+  }
+  .clients li {
+    min-width: 0;
+    padding: 1.2rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    background: var(--surface-soft);
+    overflow-wrap: anywhere;
+  }
+  .clients p {
+    margin-bottom: 0.35rem;
+  }
+  .status {
+    padding: 0.2rem 0.6rem;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    color: var(--muted);
+    font-size: 0.8rem;
+  }
+</style>

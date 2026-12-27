@@ -1,7 +1,11 @@
 ---
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
-import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
 import {
   addDays,
   asStop,
@@ -17,12 +21,13 @@ import {
 } from '../../account/calendar';
 import { appleState, type AppleState } from '../../account/apple';
 import { planDay } from '../../account/route';
+import { listBlocks, blocksOn, type TimeBlock } from '../../account/schedule';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
 const owner = await currentOwner(Astro.request, bindings);
-if (!owner) return Astro.redirect('/account', 303);
+if (!owner) return privateRedirect('/account', 303);
 
 const today = localDay();
 const asked = Astro.url.searchParams.get('month') ?? '';
@@ -35,8 +40,10 @@ const to = addDays(last, 6 - weekday(last));
 let visits: Visit[] = [];
 let apple: AppleState | null = null;
 let failed = false;
+let blocks: TimeBlock[] = [];
 try {
   visits = await listVisits(bindings.ACCOUNTS!, from, to);
+  blocks = await listBlocks(bindings.ACCOUNTS!, from, to);
   apple = await appleState(bindings.ACCOUNTS!);
 } catch {
   console.error('Calendar could not be read.');
@@ -50,6 +57,7 @@ const agenda = [...byDay].filter(([day]) => day >= first && day <= last);
 const notices: Record<string, string> = {
   saved: 'Saved.',
   removed: 'Taken off the calendar.',
+  updated: 'Visit status updated.',
   missing: 'That visit isn’t on the calendar any more.',
 };
 const key = Astro.url.searchParams.get('notice') ?? '';
@@ -89,6 +97,12 @@ const visitLink = ({ id, on, apple }: Visit) =>
       Add a cleaning
     </a>
   </div>
+  <nav class="months" aria-label="Private workspace">
+    <a href="/dashboard">Dashboard</a>
+    <a href="/calendar/week">Week</a>
+    <a href="/calendar/assistant">Schedule assistant</a>
+    <a href="/calendar/blocks">Personal time</a>
+  </nav>
   <nav class="months" aria-label="Months">
     <a href={`/calendar?month=${nextMonth(month, -1)}`}>
       ← {longMonth(nextMonth(month, -1)).split(' ')[0]}
@@ -143,6 +157,13 @@ const visitLink = ({ id, on, apple }: Visit) =>
                 >
                   <span>{clock(visit.start_time)}</span> {visit.client}
                   {visit.apple && <span class="sr-only">, from Apple</span>}
+                  {visit.completed && <span>Completed</span>}
+                </a>
+              ))}
+              {blocksOn(blocks, day).map((block) => (
+                <a class="visit apple" href="/calendar/blocks">
+                  {block.title}
+                  <span>Personal / unavailable</span>
                 </a>
               ))}
             </td>
@@ -152,6 +173,13 @@ const visitLink = ({ id, on, apple }: Visit) =>
     </tbody>
   </table>
   <section class="agenda" aria-label="This month’s cleanings">
+    {blocks.length > 0 && (
+      <p>
+        <a href="/calendar/blocks">
+          Personal appointments and time off are also reserved this month.
+        </a>
+      </p>
+    )}
     {agenda.map(([day, list]) => (
       <>
         <h2>

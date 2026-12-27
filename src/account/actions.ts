@@ -36,6 +36,18 @@ export const CODE_COOKIE = '__Host-sign-in';
 export const PASSKEY_COOKIE = '__Host-passkey';
 export const TURNSTILE_ACTION = 'account';
 
+/** Astro redirects are separate responses, so private cache headers must follow them. */
+export function privateRedirect(location: string, status: 303 = 303) {
+  return new Response(null, {
+    status,
+    headers: {
+      Location: location,
+      'Cache-Control': 'no-store',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+}
+
 export function readCookie(request: Request, name: string) {
   return request.headers
     .get('cookie')

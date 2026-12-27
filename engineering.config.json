@@ -20,7 +20,15 @@
     "/calendar",
     "/calendar/edit",
     "/calendar/day",
-    "/calendar/apple"
+    "/calendar/apple",
+    "/dashboard",
+    "/clients",
+    "/clients/edit",
+    "/business",
+    "/calendar/blocks",
+    "/calendar/week",
+    "/calendar/assistant",
+    "/calendar/import"
   ],
   "browser": {
     "themeKey": null,
@@ -68,7 +76,8 @@
         "tests/shared-ui-engines.spec.cjs",
         "tests/document-metadata.spec.cjs",
         "tests/command-palette.spec.cjs",
-        "tests/push-engine.spec.cjs"
+        "tests/push-engine.spec.cjs",
+        "tests/business-dashboard.spec.cjs"
       ]
     },
     "logoSelector": ".brand-logo",
@@ -310,6 +319,9 @@
       "binding": "ACCOUNTS",
       "name": "cleaning-by-cassi",
       "id": "52d94a06-44fb-478a-9e1a-c98e863afa1c"
+    },
+    "plannerAi": {
+      "enabled": false
     }
   }
 }

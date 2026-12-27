@@ -2,7 +2,11 @@
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
 import DayPlan from '../../components/DayPlan.astro';
-import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
 import {
   addDays,
   asStop,
@@ -17,12 +21,13 @@ import {
 } from '../../account/calendar';
 import { HOME_BASE } from '../../consts';
 import { planDay, shorterDay, span, toTime } from '../../account/route';
+import { listBlocks, type TimeBlock } from '../../account/schedule';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
 if (!(await currentOwner(Astro.request, bindings)))
-  return Astro.redirect('/account', 303);
+  return privateRedirect('/account', 303);
 
 const asked = Astro.url.searchParams.get('on') ?? '';
 const today = localDay();
@@ -31,6 +36,7 @@ let visits: Visit[] = [];
 let failed = false;
 let home = '';
 let unknownZip = false;
+let blocks: TimeBlock[] = [];
 try {
   const db = bindings.ACCOUNTS!;
   if (Astro.request.method === 'POST') {
@@ -41,18 +47,19 @@ try {
         headers: { 'Cache-Control': 'no-store' },
       });
     if (result === 'saved')
-      return Astro.redirect(`/calendar/day?on=${day}`, 303);
+      return privateRedirect(`/calendar/day?on=${day}`, 303);
     unknownZip = true;
     Astro.response.status = 400;
   }
   [visits, home] = await Promise.all([listVisits(db, day, day), homeZip(db)]);
+  blocks = await listBlocks(db, day, day);
 } catch {
   console.error('Calendar day could not be read.');
   failed = true;
   Astro.response.status = 503;
 }
 const plan = planDay(visits.map(asStop), home);
-const shorter = shorterDay(plan, home);
+const shorter = blocks.length ? null : shorterDay(plan, home);
 ---
 
 <PageLayout
@@ -66,6 +73,7 @@ const shorter = shorterDay(plan, home);
     <nav aria-label="Days">
       <a href={`/calendar/day?on=${addDays(day, -1)}`}>← Day before</a>
       <a href={`/calendar?month=${day.slice(0, 7)}`}>Month</a>
+      <a href={`/calendar/week?on=${day}`}>Week</a>
       <a href={`/calendar/day?on=${addDays(day, 1)}`}>Next day →</a>
     </nav>
     {failed ? (
@@ -90,6 +98,20 @@ const shorter = shorterDay(plan, home);
             </li>
           ))}
         </ol>
+      </section>
+    )}
+    {blocks.length > 0 && (
+      <section aria-labelledby="time-off-title">
+        <h2 id="time-off-title">Personal &amp; unavailable time</h2>
+        <ul>
+          {blocks.map((block) => (
+            <li>
+              <strong>{block.title}</strong> · {clock(block.start_time)} ·{' '}
+              {block.minutes} minutes
+            </li>
+          ))}
+        </ul>
+        <a href="/calendar/blocks">Manage time off</a>
       </section>
     )}
     <a class="add" href={`/calendar/edit?date=${day}`}>

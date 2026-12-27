@@ -288,6 +288,39 @@ passing automation does not certify the original iOS Full Page screenshot path.
 
 ## Account database
 
+### Business dashboard rollout
+
+Migrations `0007_clients.sql` to `0010_planner_imports.sql` were applied to production on
+December 27, 2026, before the merge, from recovery bookmark
+`00000013-00000000-0000514e-eb29579c90033a89ed280c358eb5cae5`. They only add tables and
+columns; the resulting schema matches `migrations/` and existing rows were untouched.
+This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
+again from the first file and fail on tables that exist. Run only the new file's SQL, after
+taking a bookmark, and compare the schema afterwards. Cloudflare sign-in is separate from
+GitHub. Browser tests use only the loopback preview's throwaway database.
+
+AI starts disabled. Prefer changing to a model without a separate agreement first, such as
+`@cf/google/gemma-4-26b-a4b-it` (listed for the Free plan on December 27, 2026; its request
+format differs and is untested here). To keep the current model, the owner must review/accept the
+[fixed model license](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/)
+and verify account plan/usage against the
+[Workers AI free allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/).
+Do not upgrade plans, send the agreement request, enable paid-only models or silently use
+an external provider. The app reserves two photo calls per Central day, including failures;
+this cannot measure other usage or guarantee zero billing on a paid account. No autonomous
+Agents SDK is needed for extraction or deterministic schedule comparisons.
+
+After a normally verified activation release, use a synthetic planner photo first. Confirm
+no booking before review/save and no duplicate on retry. Never use a real client photo as
+an automated test. No photo bytes are retained; draft access expires at 24 hours and rows
+are physically cleaned up on the next successful import. To disable, deploy the reviewed
+`enabled: false` configuration; manual entry and saved bookings remain available.
+
+Accessibility CI loads business tests inside the serial calendar file. WebKit runs the
+business file separately; do not add a second parallel accessibility copy that races its
+database resets. Inspect 320/1440 captures and run the unchanged exact-head/main gates.
+Application rollback may leave additive tables intact; never delete customer data to roll back.
+
 D1 database `cleaning-by-cassi` in the Cleaning account, bound as `ACCOUNTS` through
 `worker.database` in `engineering.config.json`. Schema changes are numbered files in
 `migrations/`. Apply a new one to production before merging code that needs it, and

@@ -2,7 +2,13 @@
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
 import DayPlan from '../../components/DayPlan.astro';
-import { currentOwner, type AccountBindings } from '../../account/actions';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import { findClient, listClients, type Client } from '../../account/clients';
+import { getImportDraft } from '../../account/planner-import';
 import {
   changeCalendar,
   clock,
@@ -27,7 +33,7 @@ export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
 const owner = await currentOwner(Astro.request, bindings);
-if (!owner) return Astro.redirect('/account', 303);
+if (!owner) return privateRedirect('/account', 303);
 
 const params = Astro.url.searchParams;
 const asked = params.get('date') ?? '';
@@ -39,12 +45,63 @@ let held = false;
 let later = false;
 let clients: string[] = [];
 let failed = false;
+let clientId = '';
+let profiles: Client[] = [];
+let draftToken = '';
+let draftRow = '';
 try {
   const db = bindings.ACCOUNTS!;
   if (params.has('id')) {
     visit = await findVisit(db, params.get('id'), params.get('on'));
-    if (!visit) return Astro.redirect('/calendar?notice=missing', 303);
+    if (!visit) return privateRedirect('/calendar?notice=missing', 303);
     fields = visitFields(visit);
+    clientId = String(visit.client_id ?? '');
+  } else if (Astro.request.method === 'GET' && params.has('clientId')) {
+    const profile = await findClient(db, params.get('clientId'));
+    if (!profile?.active) return privateRedirect('/clients', 303);
+    clientId = String(profile.id);
+    fields = {
+      ...fields,
+      client: profile.name,
+      phone: profile.phone,
+      address: profile.address,
+      notes: profile.notes,
+      minutes: String(profile.minutes),
+      repeats: profile.frequency,
+      time: profile.preferred_time || fields.time,
+    };
+  }
+  if (
+    Astro.request.method === 'GET' &&
+    params.has('time') &&
+    /^([01]\d|2[0-3]):[0-5]\d$/.test(params.get('time')!)
+  )
+    fields.time = params.get('time')!;
+  if (
+    Astro.request.method === 'GET' &&
+    validDay(params.get('proposedDate') ?? '')
+  )
+    fields.date = params.get('proposedDate')!;
+  if (Astro.request.method === 'GET' && params.has('draft')) {
+    draftToken = params.get('draft')!;
+    draftRow = params.get('row') ?? '';
+    const draft = await getImportDraft(db, owner.id, draftToken);
+    const row = /^\d{1,2}$/.test(draftRow)
+      ? draft?.rows[Number(draftRow)]
+      : null;
+    if (!row || draft?.claimed.includes(Number(draftRow)))
+      return privateRedirect(
+        `/calendar/import?draft=${encodeURIComponent(draftToken)}`,
+        303,
+      );
+    fields = {
+      ...fields,
+      client: row.client,
+      date: row.date,
+      time: row.time,
+      minutes: String(row.minutes),
+      repeats: 'none',
+    };
   }
   if (Astro.request.method === 'POST') {
     const result = await changeCalendar(db, owner.id, Astro.request);
@@ -54,19 +111,23 @@ try {
         headers: { 'Cache-Control': 'no-store' },
       });
     if (result.outcome === 'missing')
-      return Astro.redirect('/calendar?notice=missing', 303);
+      return privateRedirect('/calendar?notice=missing', 303);
     if (result.outcome === 'done')
-      return Astro.redirect(
+      return privateRedirect(
         `/calendar?month=${result.day.slice(0, 7)}&notice=${result.notice}`,
         303,
       );
     ({ fields, later } = result);
+    clientId = result.clientId ?? clientId;
+    draftToken = result.draft ?? draftToken;
+    draftRow = result.row ?? draftRow;
     if (result.outcome === 'check') {
       problems = result.problems;
       Astro.response.status = 400;
     } else ({ fit, held } = result);
   }
   clients = await knownClients(db);
+  profiles = await listClients(db);
 } catch {
   console.error('Calendar change failed.');
   failed = true;
@@ -102,6 +163,37 @@ const invalid = (name: keyof Fields) =>
     )}
     {!failed && (
       <form method="post" id="cleaning">
+        {draftToken && (
+          <>
+            <input type="hidden" name="draft" value={draftToken} />
+            <input type="hidden" name="row" value={draftRow} />
+            <p class="hint">
+              From your planner photo. Check the name, date, time and duration
+              before saving. Nothing has been booked yet.
+            </p>
+          </>
+        )}
+        <label>
+          Client profile (optional)
+          <select name="clientId">
+            <option value="">No linked profile</option>
+            {profiles.map((profile) => (
+              <option
+                value={profile.id}
+                selected={String(profile.id) === clientId}
+              >
+                {profile.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {clientId && (
+          <p class="hint">
+            Linked to{' '}
+            <a href={`/clients/edit?id=${clientId}`}>this client profile</a>.
+            This booking keeps its own contact details and agreed rate.
+          </p>
+        )}
         {/* Pressing Enter uses the first button, so make that one harmless. */}
         <button type="submit" name="do" value="check" hidden>
           See how it fits
@@ -347,6 +439,14 @@ const invalid = (name: keyof Fields) =>
           </span>
         )}
         <p class="hint">Please don’t write door or alarm codes here.</p>
+        <p class="hint">
+          Repeating visits are checked 90 days ahead. Suggested drives are
+          ZIP-based estimates.{' '}
+          <a href="/calendar/blocks">
+            Manage personal appointments and time off
+          </a>
+          .
+        </p>
         {visit && (visit.address || visit.phone) && (
           <p class="quick">
             {visit.address && (
@@ -374,6 +474,37 @@ const invalid = (name: keyof Fields) =>
             Back to calendar
           </a>
         </div>
+      </form>
+    )}
+    {visit && !failed && (
+      <form method="post">
+        <input type="hidden" name="id" value={visit.id} />
+        <input type="hidden" name="on" value={visit.on} />
+        <div class="actions">
+          <button
+            name="do"
+            value="complete"
+            disabled={visit.on > localDay() || visit.completed}
+          >
+            Mark completed
+          </button>
+          {visit.completed && (
+            <button class="quiet" name="do" value="reopen">
+              Mark upcoming again
+            </button>
+          )}
+        </div>
+        <p role="status">
+          {visit.completed
+            ? 'Completed'
+            : visit.on < localDay()
+              ? 'Past visit — completion not recorded'
+              : 'Upcoming'}
+        </p>
+        <p class="hint">
+          Completion does not record a payment or mileage. Add those separately
+          in <a href="/business">Money &amp; mileage</a>.
+        </p>
       </form>
     )}
     {visit && !failed && (
