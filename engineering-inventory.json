@@ -392,6 +392,10 @@
       "kind": "site-template",
       "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
     },
+    "src/components/WorkspaceNav.astro": {
+      "kind": "site-template",
+      "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
+    },
     "src/components/Header.astro": {
       "kind": "site-template",
       "reason": "Local content, component composition, metadata and styles; behavioral script bodies and independent browser lifecycle calls are forbidden."
@@ -418,7 +422,7 @@
     },
     "src/daily-upkeep.ts": {
       "kind": "adapter",
-      "reason": "Which private records this site clears on the shared daily schedule; none yet.",
+      "reason": "Which private records this site clears on the shared daily schedule: quote requests after 60 days.",
       "engines": ["dailyUpkeep"]
     },
     "src/gas-price-engine.ts": {
@@ -552,6 +556,10 @@
     "src/styles/site-canvas.css": {
       "kind": "shared",
       "reason": "Identical implementation or policy; exact bytes required in the paired repository."
+    },
+    "src/workspace.ts": {
+      "kind": "site-data",
+      "reason": "The owners' private menu: section and page names, and where each page goes back to."
     },
     "src/worker.ts": {
       "kind": "shared",
@@ -1074,12 +1082,21 @@
       "reason": "Cleaning-only personal time restrictions; shared bounded forms and validation.",
       "engines": ["parseFormRequest", "validateFields"]
     },
+    "src/account/quote-requests.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only private copies of quote requests, kept 60 days, with days that fit from the existing calendar rules.",
+      "engines": ["parseFormRequest", "newClientDays"]
+    },
     "src/account/clients.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only client records and scheduling preferences; shared bounded parsing and field validation.",
       "engines": ["parseFormRequest", "validateFields"]
     },
     "src/pages/dashboard.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
+    "src/pages/clients/quotes.astro": {
       "kind": "site-template",
       "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
     },
@@ -1140,6 +1157,14 @@
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },
     "tests/business-report.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/quote-requests.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/workspace.test.mjs": {
       "kind": "site-test",
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },

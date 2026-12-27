@@ -19,6 +19,7 @@ import {
   type Visit,
 } from '../account/calendar';
 import { listClients } from '../account/clients';
+import { countWaitingQuotes } from '../account/quote-requests';
 import {
   listBusinessRecords,
   businessTotals,
@@ -26,6 +27,8 @@ import {
 import { listBlocks, blocksOn, type TimeBlock } from '../account/schedule';
 import { planDay } from '../account/route';
 import { plannerReaderAvailable } from '../account/planner-import';
+import { SECTIONS, TOOLS } from '../workspace';
+
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -35,6 +38,7 @@ const today = localDay();
 let visits: Visit[] = [];
 let blocks: TimeBlock[] = [];
 let clients = 0;
+let quotes = 0;
 let home = '';
 let net = 0;
 let miles = 0;
@@ -51,6 +55,7 @@ try {
       `${today.slice(0, 7)}-01`,
       addDays(`${nextMonth(today.slice(0, 7))}-01`, -1),
     ),
+    countWaitingQuotes(db),
   ]);
   visits = data[0];
   clients = data[1].length;
@@ -59,6 +64,7 @@ try {
   const actual = businessTotals(data[4]).actual;
   net = actual.net;
   miles = actual.miles_tenths / 10;
+  quotes = data[5];
 } catch {
   failed = true;
   Astro.response.status = 503;
@@ -72,67 +78,16 @@ const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
 });
-const tools = [
-  ['📅', 'Calendar', 'Your recurring cleanings, month by month.', '/calendar'],
-  [
-    '👥',
-    'Client directory',
-    'Contact details, rates and scheduling preferences.',
-    '/clients',
-  ],
-  [
-    '🧭',
-    'Schedule assistant',
-    'Find less driving across the whole month.',
-    '/calendar/assistant',
-  ],
-  [
-    '✨',
-    'New client',
-    'Find the best days for someone new.',
-    '/calendar/new-client',
-  ],
-  [
-    '🚗',
-    'Route plan',
-    'Today’s visits, drive estimates and order suggestions.',
-    '/calendar/day',
-  ],
-  [
-    '🧾',
-    'Money & mileage',
-    'Planned and actual records, plus a fuel calculator.',
-    '/business',
-  ],
-  [
-    '📈',
-    'Year report',
-    'Visits, money and miles by month and client.',
-    '/business/report',
-  ],
-  [
-    '🌴',
-    'Personal time',
-    'Appointments, holidays and unavailable days.',
-    '/calendar/blocks',
-  ],
-  ...(plannerReaderAvailable(env)
-    ? [
-        [
-          '📷',
-          'Import your planner',
-          'Read a photo with Cloudflare AI, then review every visit.',
-          '/calendar/import',
-        ],
-      ]
-    : []),
-  [
-    '🍎',
-    'Apple calendar',
-    'Read your connected calendar alongside your cleanings.',
-    '/calendar/apple',
-  ],
-];
+const groups = SECTIONS.flatMap(([href, name]) =>
+  TOOLS[href] ? [{ href, name, tools: [...TOOLS[href]] }] : [],
+);
+if (plannerReaderAvailable(env))
+  groups[0].tools.push({
+    href: '/calendar/import',
+    name: 'Planner photo',
+    emoji: '📷',
+    about: 'Read a photo with Cloudflare AI, then review every visit.',
+  });
 ---
 
 <PageLayout
@@ -204,18 +159,29 @@ const tools = [
         </section>
       </>
     )}
-    <nav class="tools" aria-label="Business tools">
-      {tools.map(([emoji, title, description, href]) => (
-        <a href={href}>
-          <span class="icon" aria-hidden="true">
-            {emoji}
-          </span>
-          <h2>{title}</h2>
-          <p>{description}</p>
-          <span class="arrow" aria-hidden="true">
-            ↗
-          </span>
-        </a>
+    <nav aria-label="Business tools">
+      {groups.map(({ href: section, name: group, tools }) => (
+        <section aria-labelledby={`group-${section.slice(1)}`}>
+          <h2 id={`group-${section.slice(1)}`}>{group}</h2>
+          <div class="tools">
+            {tools.map(({ href, name, emoji, about }) => (
+              <a href={href}>
+                <span class="icon" aria-hidden="true">
+                  {emoji}
+                </span>
+                <h3>{name}</h3>
+                <p class:list={{ news: href === '/clients/quotes' && quotes }}>
+                  {href === '/clients/quotes' && quotes
+                    ? `${quotes} waiting for you to look at.`
+                    : about}
+                </p>
+                <span class="arrow" aria-hidden="true">
+                  ↗
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
       ))}
     </nav>
     <p class="hint">
@@ -224,7 +190,6 @@ const tools = [
       pay or a tax calculation. Calendar suggestions never move appointments
       automatically.
     </p>
-    <a href="/account">Manage your sign-in and devices</a>
   </div>
 </PageLayout>
 <style>
@@ -257,6 +222,7 @@ const tools = [
     font-size: 1.25rem;
   }
   .lead {
+    margin-top: 1rem;
     color: var(--muted);
     max-width: 42rem;
   }
@@ -311,7 +277,10 @@ const tools = [
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
-    margin: 2rem 0;
+    margin: 1rem 0 2.5rem;
+  }
+  nav {
+    margin-top: 2.5rem;
   }
   .tools a {
     position: relative;
@@ -328,7 +297,7 @@ const tools = [
   .tools a:hover {
     border-color: var(--accent);
   }
-  .tools h2 {
+  .tools h3 {
     margin: 0.6rem 0;
   }
   .tools p {
@@ -360,7 +329,19 @@ const tools = [
   }
   @media (max-width: 480px) {
     .tools {
-      grid-template-columns: 1fr;
+      gap: 0.6rem;
+    }
+    .tools a {
+      padding: 0.9rem;
+    }
+    .tools h3 {
+      margin: 0.35rem 0 0;
+      font-size: 1.1rem;
+    }
+    /* On a phone the names say enough; only waiting requests add a line. */
+    .tools p:not(.news),
+    .arrow {
+      display: none;
     }
     .stats div {
       padding: 0.85rem;

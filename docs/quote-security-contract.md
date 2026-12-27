@@ -94,6 +94,24 @@ out, or switching a person off, stops its alerts; a sign-in that only runs out d
 The Worker secret `WEB_PUSH_KEYS` holds `<public>.<private>`; without it the section is
 hidden and nothing is sent. These keys are this site's own, never AlienX's.
 
+## Quote requests
+
+After the business email is accepted, a copy of the request is saved in `quote_requests`
+without holding up the answer. The email stays the record: a failed copy is logged by request
+ID only and never retried. The delivery key makes a repeated send one row. `/clients/quotes`
+shows copies to signed-in owners with days that would fit, worked out from the ZIP code or
+town only. Nothing becomes a client until an owner saves the filled-in profile, and nothing is
+booked by itself. Every copy, converted or not, is hidden at 60 days and deleted by the daily
+schedule (`src/daily-upkeep.ts`); an owner can delete one sooner. The privacy page says so.
+
+## Owners' menu
+
+`src/workspace.ts` names every private page once. The header, each section's tabs and the
+dashboard tiles all read it, so no private page adds a menu of its own. "Back" goes to the page
+the owner came from, using the browser's same-site `Referer` or the `back` value a form keeps in
+its address. Only this site's known private pages, higher up than the current one, are accepted;
+anything else falls back to the parent page. Saving a visit returns to the same view as Back.
+
 ## Private calendar
 
 `/calendar`, `/calendar/day` and `/calendar/edit` answer only a signed-in person whose role is `owner`;
@@ -199,7 +217,10 @@ form's overlap, drive-time, working-hour and time-off rules, and is checked for 
 Work is capped by a check counter, not a clock. Approving is a same-origin owner POST naming
 a step; the plan is worked out again and only an identical, currently possible step is saved,
 in one D1 batch. Visits before the change keep their day, details and rate. Gas cost appears
-only from figures the owner enters, and those are not stored.
+only from figures the owner sees and can change, and those are not stored. The gas price starts
+as the weekly Midwest average from the U.S. Energy Information Administration
+(`src/gas-price-engine.ts`): one keyless request with nothing private in it, kept six hours. If
+it is slow, old or changed, the field is left for the owner to fill in.
 
 `business-records.ts` keeps explicit planned/actual income, expense and mileage entries
 with integer cents/tenths of miles. Random keys deduplicate identical retries and reject

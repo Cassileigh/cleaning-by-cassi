@@ -38,6 +38,7 @@ function seed() {
     'apple_regulars',
     'skipped_visits',
     'cleanings',
+    'quote_requests',
     'clients',
     'sessions',
     'sign_in_codes',
@@ -151,6 +152,9 @@ test('add, move, cancel and remove a repeating cleaning', async ({ page }) => {
   await page.getByLabel('Repeat until (optional)').fill('2027-03-30');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.notice')).toHaveText('Saved.');
+  // Saving returns to the day the form was opened from; its Month tab keeps the date.
+  await expect(page).toHaveURL(/\/calendar\/day\?on=2027-03-02&notice=saved$/);
+  await page.getByRole('link', { name: 'Month', exact: true }).click();
   const visits = page.locator('td .visit');
   await expect(visits).toHaveCount(5);
   await expect(visits.first()).toHaveText('8:30 AM Test <i>Home</i>');
@@ -194,6 +198,8 @@ test('a badly timed cleaning is held, then a suggestion fixes it', async ({
   await expect(page.locator('#fit-title')).toContainText('That fits nicely');
   await expect(page.locator('.warn')).toHaveCount(0);
   await page.locator('.fit').getByRole('button', { name: 'Save' }).click();
+  await expect(page).toHaveURL(/\/calendar\/day\?on=2027-03-04&notice=saved$/);
+  await page.getByRole('link', { name: 'Month', exact: true }).click();
   await expect(page.locator('td .visit[href$="2027-03-04"]')).toHaveCount(2);
 });
 

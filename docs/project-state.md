@@ -4,6 +4,20 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 27 one menu for the private pages — release pending
+
+The owner reported that moving around the private pages was a maze: nine different menus, none on
+the booking form. They now share one menu, the same tabs in each section and one Back link that
+names where it goes, following the AlienX Orders admin. Checked in Chromium at 320, 390 and
+1280 px; not yet tried on a real phone.
+
+## December 27 private quote requests and gas price — release pending
+
+Migration `0013_quote_requests` keeps a private 60-day copy of each accepted quote request.
+`/clients/quotes` shows it to owners with days that would fit, and fills in a new profile they
+check and save. The Money page and schedule assistant start from the weekly Midwest gas average,
+which an owner can type over. Tested with synthetic records only; no real request has used it.
+
 ## December 27 automatic release after approval — release pending
 
 A release whose approval outlasts Cloudflare's 12-minute wait now starts its own build

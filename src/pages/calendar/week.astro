@@ -28,6 +28,8 @@ import {
   listBlocks,
   type TimeBlock,
 } from '../../account/schedule';
+import { calendarNotice } from '../../workspace';
+
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -106,13 +108,15 @@ const fits = (day: string) => {
   noindex
 >
   <h1>Your week</h1>
-  <nav aria-label="Calendar views">
-    <a href="/dashboard">Dashboard</a>
-    <a href={`/calendar?month=${on.slice(0, 7)}`}>Month</a>
-    <a href={`/calendar/day?on=${on}`}>Day</a>
+  <nav aria-label="Weeks">
     <a href={week(addDays(first, -7))}>← Previous week</a>
     <a href={week(addDays(first, 7))}>Next week →</a>
   </nav>
+  {!failed && calendarNotice(Astro.url) && (
+    <p class="notice" role="status">
+      {calendarNotice(Astro.url)}
+    </p>
+  )}
   {gone && (
     <p class="moving" role="status">
       That visit can’t be moved. It may have changed or been completed.
@@ -219,6 +223,12 @@ const fits = (day: string) => {
   <script is:inline src="/drag-engine.js"></script>
 </PageLayout>
 <style>
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
   h1 {
     font-size: clamp(2.2rem, 6vw, 3.6rem);
   }

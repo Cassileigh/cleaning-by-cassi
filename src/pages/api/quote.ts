@@ -118,15 +118,46 @@ function hasInvalidSelectValue(formData: FormData) {
 
 // Best effort, after the business email holds the quote and without waiting. Loaded
 // only here, so no fault in the account code can stop or slow a quote.
-function announce(locals: App.Locals | undefined, requestId: string) {
+function followUp(
+  locals: App.Locals | undefined,
+  requestId: string,
+  key: string,
+  fields: string[][],
+) {
   try {
-    locals?.cfContext?.waitUntil(
+    const context = locals?.cfContext;
+    if (!context) return;
+    const answer = (label: string) =>
+      fields.find(([name]) => name === label)?.[1] ?? '';
+    context.waitUntil(
+      import('../../account/quote-requests')
+        .then(({ saveQuoteRequest }) =>
+          saveQuoteRequest(env.ACCOUNTS, key, {
+            name: answer('Name'),
+            email: answer('Email'),
+            phone: answer('Phone'),
+            address: answer('Address'),
+            frequency:
+              FREQUENCIES.find(
+                ([, label]) => label === answer('Cleaning Frequency'),
+              )?.[0] ?? '',
+            answers: fields
+              .filter(
+                ([name]) =>
+                  !['Name', 'Email', 'Phone', 'Address'].includes(name),
+              )
+              .map(([name, value]) => [name, value] as [string, string]),
+          }),
+        )
+        .catch(() => console.error('Quote copy failed.', { requestId })),
+    );
+    context.waitUntil(
       import('../../account/push')
         .then(({ announceQuote }) => announceQuote(env))
         .catch(() => console.error('Quote alert failed.', { requestId })),
     );
   } catch {
-    console.error('Quote alert failed.', { requestId });
+    console.error('Quote follow-up failed.', { requestId });
   }
 }
 
@@ -517,7 +548,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
       requestId,
       emailId: acceptance.id,
     });
-    announce(locals, requestId);
+    followUp(locals, requestId, deliveryKey, fields);
 
     try {
       const customerResponse = await sendMail(

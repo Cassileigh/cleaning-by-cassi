@@ -471,7 +471,7 @@ test('a quote alert reaches every owner device and never holds a detail', async 
     {
       title: 'New quote request',
       body: 'Someone just asked for a quote. The details are in your email.',
-      url: '/calendar',
+      url: '/clients/quotes',
       tag: '',
     },
   );
