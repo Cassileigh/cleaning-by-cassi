@@ -161,6 +161,71 @@ test('a booked profile has a stable identity and keeps its agreed rate after pro
     { client_id: id, client: 'Synthetic Home', rate_cents: 12529 },
   );
 });
+const addClient = async (db, extra) =>
+  (
+    await clients.changeClient(
+      db,
+      1,
+      post('/clients/edit', { do: 'save', address: '54952', ...extra }),
+    )
+  ).id;
+const edit = async (db, id, on, extra) =>
+  send(db, {
+    ...plain(calendar.visitFields(await calendar.findVisit(db, id, on))),
+    do: 'anyway',
+    id,
+    on,
+    ...extra,
+  });
+test('linking an existing booking takes that client’s rate, and a link can be removed', async () => {
+  const db = database();
+  const first = await addClient(db, { name: 'First Home', rate: '120' });
+  const second = await addClient(db, { name: 'Second Home', rate: '90' });
+  const booked = () => ({
+    ...db.sqlite.prepare('SELECT client_id,rate_cents FROM cleanings').get(),
+  });
+  await send(db, { do: 'anyway' });
+  assert.deepEqual(booked(), { client_id: null, rate_cents: 0 });
+  await edit(db, '1', fields.date, { clientId: String(first) });
+  assert.deepEqual(booked(), { client_id: first, rate_cents: 12000 });
+  await edit(db, '1', fields.date, { clientId: String(second) });
+  assert.deepEqual(booked(), { client_id: second, rate_cents: 9000 });
+  // A request that says nothing about the link leaves it alone.
+  await edit(db, '1', fields.date, { notes: 'Side door' });
+  assert.deepEqual(booked(), { client_id: second, rate_cents: 9000 });
+  await edit(db, '1', fields.date, { clientId: '' });
+  assert.deepEqual(booked(), { client_id: null, rate_cents: 0 });
+});
+test('a completed visit stays completed when its details are corrected', async () => {
+  for (const scope of ['one', 'later']) {
+    const db = database();
+    const day = '2026-12-29';
+    await send(db, { do: 'anyway', date: '2026-12-22', repeats: 'weekly' });
+    const mark = { do: 'complete', id: '1', on: day };
+    assert.equal((await send(db, mark)).outcome, 'done');
+    await edit(db, '1', day, { scope, notes: 'Used the side door' });
+    const visits = await calendar.listVisits(db, '2026-12-22', '2027-01-05');
+    assert.deepEqual(
+      plain(visits.map(({ on, completed }) => [on, completed])),
+      [
+        ['2026-12-22', false],
+        [day, true],
+        ['2027-01-05', false],
+      ],
+      scope,
+    );
+  }
+});
+test('a completed visit moved to another day is no longer completed', async () => {
+  const db = database();
+  await send(db, { do: 'anyway', date: '2026-12-22', repeats: 'weekly' });
+  await send(db, { do: 'complete', id: '1', on: '2026-12-29' });
+  await edit(db, '1', '2026-12-29', { scope: 'one', date: '2027-01-08' });
+  assert.equal(
+    (await calendar.findVisit(db, '2', '2027-01-08')).completed,
+    false,
+  );
+});
 test('photo drafts stay read-only until a reviewed save, and one row cannot book twice', async () => {
   const db = database();
   const token = 'a'.repeat(64);

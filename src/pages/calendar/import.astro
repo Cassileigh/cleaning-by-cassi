@@ -9,6 +9,7 @@ import {
 import {
   getImportDraft,
   IMPORT_DURATIONS,
+  plannerReaderAvailable,
   stagePlannerImport,
   type ImportDraft,
   type PlannerImportBindings,
@@ -19,9 +20,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings = env as AccountBindings & PlannerImportBindings;
 const owner = await currentOwner(Astro.request, bindings);
 if (!owner) return privateRedirect('/account', 303);
-const available =
-  [true, 'true'].includes(bindings.AI_ENABLED ?? false) &&
-  typeof bindings.PLANNER_AI?.run === 'function';
+const available = plannerReaderAvailable(bindings);
 let draft: ImportDraft | null = null;
 let message = '';
 let failed = false;

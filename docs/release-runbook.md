@@ -290,17 +290,18 @@ passing automation does not certify the original iOS Full Page screenshot path.
 
 ### Business dashboard rollout
 
-Do not merge the dashboard until a D1 recovery bookmark is recorded and its additive
-migrations are applied to this site's database. Published `0006_push.sql` belongs to
-alerts; the dashboard adds `0007_clients.sql`, `0008_business_records.sql`,
-`0009_schedule_details.sql` and `0010_planner_imports.sql`. Never renumber applied files
-or insert customer rows in migrations. With an authorized Cloudflare profile, obtain a
-bookmark using `cf d1 time-travel get-bookmark`, inspect `cf d1 migrations list <database-id>
---dir migrations`, then apply with `cf d1 migrations apply <database-id> --dir migrations`.
-Do not re-run old table-creation statements by hand. Cloudflare sign-in is separate from
+Migrations `0007_clients.sql` to `0010_planner_imports.sql` were applied to production on
+December 27, 2026, before the merge, from recovery bookmark
+`00000013-00000000-0000514e-eb29579c90033a89ed280c358eb5cae5`. They only add tables and
+columns; the resulting schema matches `migrations/` and existing rows were untouched.
+This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
+again from the first file and fail on tables that exist. Run only the new file's SQL, after
+taking a bookmark, and compare the schema afterwards. Cloudflare sign-in is separate from
 GitHub. Browser tests use only the loopback preview's throwaway database.
 
-AI starts disabled. Before enabling, the owner must review/accept the
+AI starts disabled. Prefer changing to a model without a separate agreement first, such as
+`@cf/google/gemma-4-26b-a4b-it` (listed for the Free plan on December 27, 2026; its request
+format differs and is untested here). To keep the current model, the owner must review/accept the
 [fixed model license](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/)
 and verify account plan/usage against the
 [Workers AI free allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/).

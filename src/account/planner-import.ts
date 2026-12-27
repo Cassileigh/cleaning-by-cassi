@@ -26,6 +26,9 @@ export type PlannerImportBindings = {
   PLANNER_AI?: PlannerAI;
   AI_ENABLED?: string | boolean;
 };
+export const plannerReaderAvailable = (bindings: PlannerImportBindings) =>
+  [true, 'true'].includes(bindings.AI_ENABLED ?? false) &&
+  typeof bindings.PLANNER_AI?.run === 'function';
 export type ImportRow = {
   client: string;
   date: string;
@@ -140,10 +143,7 @@ export async function stagePlannerImport(
   if (request.method !== 'POST') return { outcome: 'refused', status: 405 };
   if (request.headers.get('origin') !== new URL(request.url).origin)
     return { outcome: 'refused', status: 403 };
-  if (
-    ![true, 'true'].includes(bindings.AI_ENABLED ?? false) ||
-    typeof bindings.PLANNER_AI?.run !== 'function'
-  )
+  if (!plannerReaderAvailable(bindings) || !bindings.PLANNER_AI)
     return {
       outcome: 'check',
       message:

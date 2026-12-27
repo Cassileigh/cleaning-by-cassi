@@ -25,6 +25,7 @@ import {
 } from '../account/business-records';
 import { listBlocks, blocksOn, type TimeBlock } from '../account/schedule';
 import { planDay } from '../account/route';
+import { plannerReaderAvailable } from '../account/planner-import';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -103,12 +104,16 @@ const tools = [
     'Appointments, holidays and unavailable days.',
     '/calendar/blocks',
   ],
-  [
-    '📷',
-    'Import your planner',
-    'Read a photo with Cloudflare AI, then review every visit.',
-    '/calendar/import',
-  ],
+  ...(plannerReaderAvailable(env)
+    ? [
+        [
+          '📷',
+          'Import your planner',
+          'Read a photo with Cloudflare AI, then review every visit.',
+          '/calendar/import',
+        ],
+      ]
+    : []),
   [
     '🍎',
     'Apple calendar',

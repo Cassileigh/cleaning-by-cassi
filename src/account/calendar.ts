@@ -576,7 +576,10 @@ export async function changeCalendar(
   const fields = Object.fromEntries(
     Object.keys(RULES).map((name) => [name, value(name)]),
   ) as Fields;
-  const profileId = value('clientId') || String(visit?.client_id ?? '');
+  // The form always sends its choice; an empty one removes the link.
+  const profileId = parsed.data.has('clientId')
+    ? value('clientId')
+    : String(visit?.client_id ?? '');
   const profile = profileId ? await findClient(db, profileId) : null;
   if (
     profileId &&
@@ -665,8 +668,11 @@ export async function changeCalendar(
     now,
   ];
   const clientId = profile?.id ?? null;
-  // A profile change never rewrites the booked rate of a past appointment.
-  const rate = visit?.rate_cents ?? profile?.rate_cents ?? 0;
+  // Editing a profile never rewrites a booked rate; linking another client does.
+  const rate =
+    visit && (visit.client_id ?? null) === clientId
+      ? (visit.rate_cents ?? 0)
+      : (profile?.rate_cents ?? 0);
   const add = () =>
     db
       .prepare(
@@ -675,10 +681,18 @@ export async function changeCalendar(
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?11, ?12, ?13)`,
       )
       .bind(...values, clientId, rate);
+  // A corrected visit on the same day keeps its completed mark in the new record.
+  const keepCompleted = () =>
+    db
+      .prepare(
+        `UPDATE visit_completion SET cleaning_id = last_insert_rowid()
+         WHERE cleaning_id = ? AND visit_on = ?`,
+      )
+      .bind(visit!.id, fields.date === visit!.on ? visit!.on : '');
   const changes = !visit
     ? [add()]
     : onlyThis
-      ? [skip(), add()]
+      ? [skip(), add(), keepCompleted()]
       : whole
         ? [
             db
@@ -694,6 +708,7 @@ export async function changeCalendar(
         : [
             endBefore(),
             add(),
+            keepCompleted(),
             // Visits already cancelled stay cancelled in the new run.
             db
               .prepare(

@@ -141,7 +141,8 @@ The public quote path does not create client records or import this workspace.
 
 `clients.ts` owns stable IDs, contacts, pets, notes, frequency, preferred weekday/time,
 flexibility and preliminary zone labels. Archive/reactivate replaces deletion. Profile
-edits do not rewrite booking contact/rate snapshots; links are explicit. Completion
+edits do not rewrite booking contact/rate snapshots. Links are explicit and removable; linking
+a booking to another client takes that client's rate. Completion
 does not imply payment. Linked history covers the past year and next 90 days, including
 skipped individual visits. Existing unlinked bookings stay separate.
 
