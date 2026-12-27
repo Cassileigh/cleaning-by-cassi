@@ -4,6 +4,7 @@ import {
   validCalendarDate,
   type StringRule,
 } from '../form-schema';
+import { visitDays, type Cleaning } from './calendar';
 import type { Database } from './store';
 
 export type BusinessRecord = {
@@ -17,6 +18,8 @@ export type BusinessRecord = {
   status: 'planned' | 'actual';
   updated_by: number;
   created_at: number;
+  client_id: number | null;
+  client: string | null;
 };
 export type RecordFields = Record<
   | 'type'
@@ -26,6 +29,7 @@ export type RecordFields = Record<
   | 'miles'
   | 'minutes'
   | 'status'
+  | 'client_id'
   | 'submission_key',
   string
 >;
@@ -37,6 +41,7 @@ const keys = [
   'miles',
   'minutes',
   'status',
+  'client_id',
   'submission_key',
 ] as const;
 export const validBusinessDate = (value: string) =>
@@ -64,6 +69,7 @@ const rules: Record<keyof RecordFields, StringRule> = {
   miles: { validate: (value) => decimalUnits(value, 1, 1_000_000) !== null },
   minutes: { validate: (value) => integer(value, 1440) },
   status: { allowed: new Set(['planned', 'actual']) },
+  client_id: { pattern: /^(?:[1-9]\d{0,14})?$/ },
   submission_key: { pattern: /^[a-f0-9]{64}$/ },
 };
 async function readPost(request: Request) {
@@ -77,6 +83,51 @@ async function readPost(request: Request) {
     multilineFields: new Set(),
   });
 }
+const COLUMNS = `r.id, r.type, r.date, r.label, r.amount_cents, r.miles_tenths, r.minutes,
+  r.status, r.updated_by, r.created_at, r.client_id, c.name AS client
+  FROM business_records r LEFT JOIN clients c ON c.id = r.client_id`;
+
+/** What a client's completed visits come to, against the payments recorded for them. */
+export async function clientMoney(db: Database, clientId: number) {
+  const [visits, payments] = await Promise.all([
+    db
+      .prepare(
+        `SELECT v.visit_on, c.rate_cents, c.starts_on, c.repeats, c.repeats_until
+         FROM visit_completion v JOIN cleanings c ON c.id = v.cleaning_id
+         WHERE c.client_id = ? AND NOT EXISTS (SELECT 1 FROM skipped_visits s
+           WHERE s.cleaning_id = v.cleaning_id AND s.visit_on = v.visit_on)`,
+      )
+      .bind(clientId)
+      .all<
+        Pick<Cleaning, 'starts_on' | 'repeats' | 'repeats_until'> & {
+          visit_on: string;
+          rate_cents: number;
+        }
+      >(),
+    db
+      .prepare(
+        `SELECT ${COLUMNS} WHERE r.client_id = ? AND r.type = 'income' AND r.status = 'actual'
+         ORDER BY r.date DESC, r.id DESC`,
+      )
+      .bind(clientId)
+      .all<BusinessRecord>(),
+  ]);
+  // A mark left on a day the booking no longer falls on isn't a visit to charge for.
+  const done = visits.results.filter(
+    (visit) => visitDays(visit, visit.visit_on, visit.visit_on).length,
+  );
+  const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
+  const charged = sum(done.map(({ rate_cents }) => rate_cents));
+  const paid = sum(payments.results.map(({ amount_cents }) => amount_cents));
+  return {
+    completed: done.length,
+    unpriced: done.filter(({ rate_cents }) => !rate_cents).length,
+    charged,
+    paid,
+    balance: charged - paid,
+    payments: payments.results,
+  };
+}
 export async function listBusinessRecords(
   db: Database,
   from: string,
@@ -86,7 +137,7 @@ export async function listBusinessRecords(
     throw Error('Invalid business period');
   const result = await db
     .prepare(
-      'SELECT id, type, date, label, amount_cents, miles_tenths, minutes, status, updated_by, created_at FROM business_records WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC',
+      `SELECT ${COLUMNS} WHERE r.date BETWEEN ? AND ? ORDER BY r.date DESC, r.id DESC`,
     )
     .bind(from, to)
     .all<BusinessRecord>();
@@ -135,6 +186,9 @@ export async function changeBusinessRecords(
     const id = data.get('id');
     if (typeof id !== 'string' || !/^[1-9]\d{0,14}$/.test(id))
       return { outcome: 'blocked', status: 400 };
+    // The page asks first; a delete that never went through that question is refused.
+    if (data.get('confirm') !== 'yes')
+      return { outcome: 'blocked', status: 400 };
     await db
       .prepare(
         "DELETE FROM business_records WHERE id = ? AND EXISTS (SELECT 1 FROM people WHERE id = ? AND role = 'owner' AND active = 1)",
@@ -164,6 +218,16 @@ export async function changeBusinessRecords(
     decimalUnits(fields.miles, 1, 1_000_000) !== 0
   )
     problems.push('miles');
+  const clientId = fields.client_id ? Number(fields.client_id) : null;
+  if (
+    clientId &&
+    !problems.length &&
+    !(await db
+      .prepare('SELECT id FROM clients WHERE id = ?')
+      .bind(clientId)
+      .first())
+  )
+    problems.push('client_id');
   if (problems.length) return { outcome: 'check', fields, problems };
   const values = [
     fields.type,
@@ -173,18 +237,19 @@ export async function changeBusinessRecords(
     decimalUnits(fields.miles, 1, 1_000_000)!,
     Number(fields.minutes),
     fields.status,
+    clientId,
   ];
   await db
     .prepare(
-      `INSERT INTO business_records (type, date, label, amount_cents, miles_tenths, minutes, status, submission_key, updated_by, created_at)
-    SELECT ?, ?, ?, ?, ?, ?, ?, ?, id, ? FROM people WHERE id = ? AND role = 'owner' AND active = 1
+      `INSERT INTO business_records (type, date, label, amount_cents, miles_tenths, minutes, status, client_id, submission_key, updated_by, created_at)
+    SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, id, ? FROM people WHERE id = ? AND role = 'owner' AND active = 1
     ON CONFLICT (submission_key) DO NOTHING`,
     )
     .bind(...values, fields.submission_key, Date.now(), personId)
     .run();
   const saved = await db
     .prepare(
-      'SELECT type, date, label, amount_cents, miles_tenths, minutes, status FROM business_records WHERE submission_key = ?',
+      'SELECT type, date, label, amount_cents, miles_tenths, minutes, status, client_id FROM business_records WHERE submission_key = ?',
     )
     .bind(fields.submission_key)
     .first<Record<string, unknown>>();
@@ -198,6 +263,7 @@ export async function changeBusinessRecords(
       'miles_tenths',
       'minutes',
       'status',
+      'client_id',
     ].some((key, index) => saved[key] !== values[index])
   )
     return { outcome: 'blocked', status: 409 };

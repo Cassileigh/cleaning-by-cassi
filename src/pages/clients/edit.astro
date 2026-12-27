@@ -25,6 +25,8 @@ import {
   type ClientFields,
 } from '../../account/clients';
 
+import { clientMoney } from '../../account/business-records';
+
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
@@ -36,6 +38,7 @@ let problems: (keyof ClientFields)[] = [];
 let failed = false;
 let missing = false;
 let history: Visit[] = [];
+let money: Awaited<ReturnType<typeof clientMoney>> | null = null;
 let cancelled: { visit_on: string }[] = [];
 try {
   const id = Astro.url.searchParams.get('id');
@@ -64,6 +67,7 @@ try {
     Astro.response.status = 400;
   }
   if (client) {
+    money = await clientMoney(bindings.ACCOUNTS!, client.id);
     const today = localDay();
     history = (
       await listVisits(
@@ -101,6 +105,10 @@ const textFields = [
   ['email', 'Email', 'email', 254],
   ['address', 'Address', 'text', 250],
 ] as const;
+const dollars = (cents: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
+    cents / 100,
+  );
 const invalid = (name: keyof ClientFields) =>
   problems.includes(name)
     ? { 'aria-invalid': 'true' as const, 'aria-describedby': `${name}-problem` }
@@ -402,9 +410,58 @@ const invalid = (name: keyof ClientFields) =>
                 </ul>
               </>
             )}
+          </section>
+        )}
+        {client && money && (
+          <section aria-labelledby="money-title">
+            <h2 id="money-title">Payments &amp; balance</h2>
+            {Astro.url.searchParams.get('recorded') === '1' && (
+              <p class="notice" role="status">
+                Payment record saved.
+              </p>
+            )}
+            <dl class="money">
+              <div>
+                <dt>
+                  {money.completed} completed visit
+                  {money.completed === 1 ? '' : 's'}
+                </dt>
+                <dd>{dollars(money.charged)}</dd>
+              </div>
+              <div>
+                <dt>Payments received</dt>
+                <dd>{dollars(money.paid)}</dd>
+              </div>
+              <div>
+                <dt>{money.balance < 0 ? 'Paid ahead' : 'Still owed'}</dt>
+                <dd>{dollars(Math.abs(money.balance))}</dd>
+              </div>
+            </dl>
+            {money.unpriced > 0 && (
+              <p class="notice">
+                {money.unpriced} completed visit
+                {money.unpriced === 1 ? ' has' : 's have'} no price, so the
+                balance may be too low. Add the price on the booking.
+              </p>
+            )}
             <p>
-              <a href="/business">Open payment and mileage records</a>. Booking
-              rates and completion are separate from money actually received.
+              <a href={`/business?client=${client.id}#add-title`}>
+                Record a payment
+              </a>
+            </p>
+            {money.payments.length > 0 && (
+              <ul>
+                {money.payments.slice(0, 40).map((payment) => (
+                  <li>
+                    {longDay(payment.date)} · {dollars(payment.amount_cents)} ·{' '}
+                    {payment.label}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p class="hint">
+              Counts visits marked completed, at each booking’s price, minus
+              actual income recorded for this client.
             </p>
           </section>
         )}
@@ -489,6 +546,26 @@ const invalid = (name: keyof ClientFields) =>
     margin-top: 1.5rem;
     border-top: 1px solid var(--border);
     padding-top: 1rem;
+  }
+  .money {
+    display: grid;
+    gap: 0.5rem;
+    margin: 1rem 0;
+  }
+  .money div {
+    display: flex;
+    justify-content: space-between;
+    gap: 1rem;
+    padding-bottom: 0.5rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .money div:last-child {
+    border: 0;
+    font-weight: 700;
+  }
+  .money dd {
+    margin: 0;
+    font-variant-numeric: tabular-nums;
   }
   .hint {
     color: var(--muted);
