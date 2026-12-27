@@ -1,0 +1,361 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  changeRegulars,
+  loadRegulars,
+  type RegularChange,
+} from '../../account/apple-regulars';
+import { appleState } from '../../account/apple';
+import { clock, localDay, longDay } from '../../account/calendar';
+import { span } from '../../account/route';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
+
+let loaded: Awaited<ReturnType<typeof loadRegulars>> | null = null;
+let connected = false;
+let change: RegularChange | null = null;
+let sent: FormData | null = null;
+try {
+  const db = bindings.ACCOUNTS!;
+  if (Astro.request.method === 'POST') {
+    const copy = Astro.request.clone();
+    change = await changeRegulars(db, owner.id, Astro.request);
+    if (change.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: change.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (change.outcome === 'done')
+      return privateRedirect(`/calendar/regulars?notice=${change.notice}`, 303);
+    if (change.outcome === 'check') sent = await copy.formData();
+    Astro.response.status = change.outcome === 'check' ? 400 : 409;
+  }
+  connected = !!(await appleState(db));
+  loaded = await loadRegulars(db, localDay());
+} catch {
+  console.error('Regular clients could not be opened.');
+  loaded = null;
+  Astro.response.status = 503;
+}
+const weekdayOf = (day: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+const often: Record<string, string> = {
+  weekly: 'Every week',
+  'every-2-weeks': 'Every 2 weeks',
+  'every-4-weeks': 'Every 4 weeks',
+  monthly: 'Once a month',
+};
+const notice = Astro.url.searchParams.get('notice');
+const entered = (key: string, name: string, usual: string) =>
+  change?.outcome === 'check' && change.key === key && sent
+    ? String(sent.get(name) ?? '')
+    : usual;
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Bring in your regulars | Cleaning by Cassi"
+  description="Review repeating Apple calendar visits before adding them as clients."
+  noindex
+>
+  <div class="page">
+    <nav aria-label="Business pages">
+      <a href="/dashboard">← Dashboard</a>
+      <a href="/calendar/apple">Apple calendar</a>
+      <a href="/calendar/assistant">Month planner</a>
+    </nav>
+    <h1>Bring in your regulars</h1>
+    {notice === 'kept' && (
+      <p class="notice" role="status">
+        Added. Their visits are now kept on this calendar.
+      </p>
+    )}
+    {notice === 'returned' && (
+      <p class="notice" role="status">
+        Done. Their coming visits are read from Apple again.
+      </p>
+    )}
+    {change?.outcome === 'changed' && (
+      <p class="notice" role="alert">
+        Nothing was saved, because the calendar has changed since that page was
+        opened. This is the up-to-date list.
+      </p>
+    )}
+    {!loaded ? (
+      <p role="alert">This can’t be opened right now. Please try again soon.</p>
+    ) : (
+      <>
+        <p>
+          These clients repeat on your Apple calendar. Check each one and add
+          it, and the month planner can start saving you driving.
+        </p>
+        <p class="hint">
+          Your Apple calendar isn’t changed. If you later move a client here,
+          change it on your iPhone too.
+        </p>
+        {loaded.regulars.length ? (
+          <ul class="regulars">
+            {loaded.regulars.map((regular, index) => {
+              const day = weekdayOf(regular.starts_on);
+              const problem =
+                change?.outcome === 'check' && change.key === regular.key
+                  ? change.message
+                  : '';
+              const chosen = entered(regular.key, 'flexibility', 'fixed');
+              return (
+                <li>
+                  <h2>{regular.title}</h2>
+                  <p>
+                    <strong>
+                      {day}s at {clock(regular.start_time)}
+                    </strong>
+                    <br />
+                    {often[regular.repeats]}, {span(regular.minutes)}, next on{' '}
+                    {longDay(regular.starts_on)}
+                  </p>
+                  {regular.missing.length > 0 && (
+                    <p class="hint">
+                      Apple has no visit on{' '}
+                      {regular.missing.slice(0, 3).map(longDay).join('; ')}
+                      {regular.missing.length > 3 &&
+                        ` and ${regular.missing.length - 3} more`}
+                      , so none is added.
+                    </p>
+                  )}
+                  {problem && (
+                    <p class="notice" id={`problem-${index}`} role="alert">
+                      {problem}
+                    </p>
+                  )}
+                  <form
+                    method="post"
+                    action="/calendar/regulars"
+                    aria-label={`Add ${regular.title}`}
+                  >
+                    <input type="hidden" name="regular" value={regular.key} />
+                    <label>
+                      Client name
+                      <input
+                        name="name"
+                        value={entered(regular.key, 'name', regular.title)}
+                        maxlength="100"
+                        autocomplete="off"
+                        required
+                        aria-describedby={
+                          problem ? `problem-${index}` : undefined
+                        }
+                      />
+                    </label>
+                    <label>
+                      Address, with a ZIP code for better drive times
+                      <input
+                        name="address"
+                        value={entered(regular.key, 'address', regular.address)}
+                        maxlength="250"
+                        autocomplete="off"
+                      />
+                    </label>
+                    <label>
+                      Price per visit in dollars (optional)
+                      <input
+                        name="rate"
+                        value={entered(regular.key, 'rate', '')}
+                        inputmode="decimal"
+                        autocomplete="off"
+                      />
+                    </label>
+                    <label>
+                      Can their day or time change?
+                      <select name="flexibility">
+                        {[
+                          [
+                            'fixed',
+                            `🔒 Always ${day}s at ${clock(regular.start_time)}`,
+                          ],
+                          ['day', `🔒 Always ${day}s, but the time can change`],
+                          [
+                            'time',
+                            `Always ${clock(regular.start_time)}, but the day can change`,
+                          ],
+                          ['flexible', 'The day and time can both change'],
+                        ].map(([value, label]) => (
+                          <option value={value} selected={value === chosen}>
+                            {label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <button type="submit" name="do" value="keep">
+                      Add this client
+                      <span class="sr-only">: {regular.title}</span>
+                    </button>
+                  </form>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p role="status">
+            {!connected ? (
+              <>
+                Connect <a href="/calendar/apple">your Apple calendar</a> first.
+              </>
+            ) : loaded.kept.length ? (
+              'Every repeating client has been brought in.'
+            ) : (
+              'No repeating clients were found on your Apple calendar.'
+            )}
+          </p>
+        )}
+        {loaded.kept.length > 0 && (
+          <section aria-labelledby="kept-title">
+            <h2 id="kept-title">Kept on this calendar</h2>
+            <ul class="kept">
+              {loaded.kept.map((kept) => (
+                <li>
+                  <a href={`/clients/edit?id=${kept.client_id}`}>
+                    {kept.client}
+                  </a>
+                  <details>
+                    <summary>
+                      Use Apple again
+                      <span class="sr-only"> for {kept.client}</span>
+                    </summary>
+                    <p>
+                      This removes every coming visit for {kept.client} from
+                      this calendar, including any you added or moved here, and
+                      shows Apple’s instead. Past visits stay.
+                    </p>
+                    <form method="post" action="/calendar/regulars">
+                      <input type="hidden" name="title" value={kept.title} />
+                      <input type="hidden" name="sure" value="yes" />
+                      <button
+                        class="quiet"
+                        type="submit"
+                        name="do"
+                        value="return"
+                      >
+                        Yes, use Apple again
+                      </button>
+                    </form>
+                  </details>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+      </>
+    )}
+  </div>
+</PageLayout>
+
+<style>
+  .page {
+    max-width: 42rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 5vw, 3.4rem);
+  }
+  h2 {
+    margin: 0 0 0.5rem;
+    font-size: 1.5rem;
+    overflow-wrap: anywhere;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 0.2em;
+  }
+  .notice {
+    padding: 0.75rem 1rem;
+    border-radius: 14px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+    font-weight: 600;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  .regulars,
+  .kept {
+    display: grid;
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .regulars > li {
+    min-width: 0;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface-soft);
+  }
+  .kept li {
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+    overflow-wrap: anywhere;
+  }
+  label {
+    display: block;
+    margin: 1rem 0;
+    font-weight: 600;
+  }
+  input,
+  select {
+    display: block;
+    width: 100%;
+    min-width: 0;
+    min-height: 48px;
+    box-sizing: border-box;
+    margin-top: 0.35rem;
+    padding: 0 1rem;
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    background: var(--surface-solid);
+    color: var(--ink);
+    font: inherit;
+  }
+  button {
+    min-height: 48px;
+    padding: 0 1.25rem;
+    border: 1px solid var(--accent);
+    border-radius: 999px;
+    background: var(--accent);
+    color: var(--surface-solid);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button.quiet {
+    background: transparent;
+    color: var(--accent);
+  }
+  summary {
+    min-height: 44px;
+    padding: 0.6rem 0;
+    cursor: pointer;
+  }
+</style>

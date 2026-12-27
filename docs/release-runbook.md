@@ -294,7 +294,8 @@ Migrations `0007_clients.sql` to `0010_planner_imports.sql` were applied to prod
 December 27, 2026, before the merge, from recovery bookmark
 `00000013-00000000-0000514e-eb29579c90033a89ed280c358eb5cae5`. They only add tables and
 columns; the resulting schema matches `migrations/` and existing rows were untouched.
-This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
+`0011_apple_regulars.sql` adds one table and must also be applied before its code deploys,
+because every calendar page reads it. This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
 again from the first file and fail on tables that exist. Run only the new file's SQL, after
 taking a bookmark, and compare the schema afterwards. Cloudflare sign-in is separate from
 GitHub. Browser tests use only the loopback preview's throwaway database.

@@ -144,7 +144,7 @@ export async function listVisits(
   from: string,
   to: string,
 ): Promise<Visit[]> {
-  const [apple, cleanings, skipped, completed] = await Promise.all([
+  const [apple, cleanings, skipped, completed, regulars] = await Promise.all([
     appleVisits(db, TIME_ZONE, from, to),
     db
       .prepare(
@@ -166,6 +166,16 @@ export async function listVisits(
       )
       .bind(from, to)
       .all<{ cleaning_id: number; visit_on: string }>(),
+    db
+      .prepare(
+        'SELECT title, starts_on, start_time, repeats, repeats_until FROM apple_regulars',
+      )
+      .all<
+        Pick<
+          Cleaning,
+          'starts_on' | 'start_time' | 'repeats' | 'repeats_until'
+        > & { title: string }
+      >(),
   ]);
   const gone = new Set(
     skipped.results.map((row) => `${row.cleaning_id} ${row.visit_on}`),
@@ -186,7 +196,19 @@ export async function listVisits(
   const key = (visit: { on: string; start_time: string; client: string }) =>
     `${visit.on} ${visit.start_time} ${visit.client.toLowerCase()}`;
   const kept = new Set(own.map(key));
+  // Apple's copies of a regular now kept here, only on the days that were brought in.
+  const here = new Set(
+    regulars.results.flatMap((regular) =>
+      visitDays(regular, from, to).map(
+        (on) => `${on} ${regular.start_time} ${regular.title}`,
+      ),
+    ),
+  );
   const read = apple
+    .filter(
+      ({ on, time, title }) =>
+        !here.has(`${on} ${time} ${title.trim().toLowerCase()}`),
+    )
     .map(({ on, time, minutes, title, place }) => ({
       id: 0,
       client: title || 'Apple event',

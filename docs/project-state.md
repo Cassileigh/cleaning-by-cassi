@@ -4,6 +4,15 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 27 regular clients from Apple — release pending
+
+`/calendar/regulars` finds repeating events on the connected Apple calendar and adds each one
+as a client with a repeating cleaning after an owner reviews it. `/calendar/assistant` lists
+who always stays on their weekday, with a button to promise or release it. Addresses without
+a ZIP code now use their Wisconsin town for drive estimates. The profile form's two middle
+flexibility choices had been described the wrong way round; no profile existed yet.
+Changes made here are not sent to Apple, so a moved client also needs changing there.
+
 ## December 27 planner photo reader — release pending
 
 The reader now uses Gemma 4 and is switched on. Phone photos are made smaller on the device

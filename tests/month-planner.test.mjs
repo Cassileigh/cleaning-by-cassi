@@ -114,7 +114,7 @@ test('fixed, unlinked and Apple visits never move, and say why', () => {
   assert.deepEqual(result.now, result.proposed);
   assert.deepEqual(
     result.kept.map(({ reason }) => reason.slice(0, 13)),
-    ['Their profile', 'Their profile', 'Not linked to'],
+    ['Their day and', 'Their day and', 'Not linked to'],
   );
 });
 
@@ -268,7 +268,7 @@ const store = (db, bookings) => {
       );
 };
 const approve = (db, step, sentFrom = origin) =>
-  live.approveStep(
+  live.changePlan(
     db,
     1,
     new Request(`${origin}/calendar/assistant`, {
@@ -354,4 +354,61 @@ test('a cancelled visit months away also keeps a run where it is', async () => {
     .run('2027-06-09');
   const { plan: result } = await live.loadMonthPlan(db, '2027-01-01');
   assert.deepEqual(plain(result.steps), []);
+});
+
+test('an owner can promise a client their weekday, and take it back later', async () => {
+  const db = database();
+  store(db, [
+    booking(1, NORTH, '2026-12-07', '09:00', { client_id: null }),
+    booking(2, NORTH, '2026-12-09', '09:00'),
+  ]);
+  const choose = (day, clientId = '2', sentFrom = origin) =>
+    live.changePlan(
+      db,
+      1,
+      new Request(`${origin}/calendar/assistant`, {
+        method: 'POST',
+        headers: { Origin: sentFrom },
+        body: new URLSearchParams({ day, clientId }),
+      }),
+      now,
+    );
+  const look = async () => {
+    const { plan: result } = await live.loadMonthPlan(db, '2027-01-01');
+    const { flexibility, preferred_day } = db.sqlite
+      .prepare('SELECT flexibility, preferred_day FROM clients WHERE id = 2')
+      .get();
+    return {
+      moves: result.steps.length,
+      stays: result.people[0].dayStays,
+      flexibility,
+      preferred_day,
+    };
+  };
+  assert.equal((await look()).moves, 1);
+  assert.equal(
+    (await choose('stays', '2', 'https://else.invalid')).status,
+    403,
+  );
+  assert.equal((await choose('stays', '99')).outcome, 'changed');
+  assert.equal((await choose('stays')).notice, 'stays');
+  assert.deepEqual(await look(), {
+    moves: 0,
+    stays: true,
+    flexibility: 'day',
+    preferred_day: 3,
+  });
+  assert.equal((await choose('opened')).notice, 'opened');
+  assert.deepEqual(await look(), {
+    moves: 1,
+    stays: false,
+    flexibility: 'flexible',
+    preferred_day: 3,
+  });
+  // A promised time is a separate promise, and survives both choices.
+  db.sqlite.exec("UPDATE clients SET flexibility = 'time' WHERE id = 2");
+  await choose('stays');
+  assert.equal((await look()).flexibility, 'fixed');
+  await choose('opened');
+  assert.equal((await look()).flexibility, 'time');
 });

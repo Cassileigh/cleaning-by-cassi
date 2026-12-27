@@ -1,4 +1,5 @@
 import { HOME_BASE } from '../consts';
+import towns from './town-places.json';
 import places from './zip-places.json';
 
 // Drive times come from ZIP code centers kept in this repository, so no client
@@ -60,10 +61,30 @@ export function zipOf(address: string) {
   return zips.filter((zip) => Object.hasOwn(table, zip)).at(-1) ?? null;
 }
 
+const townTable = towns as unknown as Record<string, readonly [number, number]>;
+/** The Wisconsin town an address names, for when it has no ZIP code. */
+export function townOf(address: string) {
+  const state = [...address.matchAll(/[\s,]+(?:WI|Wisconsin)\b/gi)].at(-1);
+  if (!state) return null;
+  const start = ` ${address
+    .slice(0, state.index)
+    .toLowerCase()
+    .replace(/[^a-z]+/g, ' ')
+    .trim()}`;
+  let found: string | null = null;
+  // The longest name wins, so "New London" isn't read as a place called London.
+  for (const town of Object.keys(townTable))
+    if (start.endsWith(` ${town}`) && town.length > (found?.length ?? 0))
+      found = town;
+  return found;
+}
+
 function position(place: string): readonly [number, number] | null {
   if (place === HOME_BASE.name) return HOME_BASE.position;
   const zip = zipOf(place);
-  return zip ? table[zip] : null;
+  if (zip) return table[zip];
+  const town = townOf(place);
+  return town ? townTable[town] : null;
 }
 
 /** Estimated road miles between two ZIP code centers, never a measured route. */

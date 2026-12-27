@@ -24,7 +24,7 @@ import {
   type ScheduleOption,
 } from '../../account/scheduling-assistant';
 import {
-  approveStep,
+  changePlan,
   loadMonthPlan,
   LOOK_AHEAD,
   PLAN_DAYS,
@@ -70,14 +70,17 @@ const weekdayOf = (day: string) =>
 try {
   const db = bindings.ACCOUNTS!;
   if (Astro.request.method === 'POST') {
-    const result = await approveStep(db, owner.id, Astro.request);
+    const result = await changePlan(db, owner.id, Astro.request);
     if (result.outcome === 'refused')
       return new Response('This form could not be accepted.', {
         status: result.status,
         headers: { 'Cache-Control': 'no-store' },
       });
     if (result.outcome === 'done')
-      return privateRedirect('/calendar/assistant?saved=1', 303);
+      return privateRedirect(
+        `/calendar/assistant?notice=${result.notice}`,
+        303,
+      );
     changed = true;
     Astro.response.status = 409;
   }
@@ -110,6 +113,12 @@ try {
   Astro.response.status = 503;
   console.error('Schedule assistant could not be opened.');
 }
+const notice =
+  {
+    saved: 'Saved. The plan below starts from your updated calendar.',
+    stays: 'Got it. This plan will never move that client to another day.',
+    opened: 'Got it. This plan may now suggest another day for that client.',
+  }[Astro.url.searchParams.get('notice') ?? ''] ?? '';
 const fuel =
   whole && mpg && gas
     ? ((whole.plan.now.miles - whole.plan.proposed.miles) / mpg) * gas
@@ -152,9 +161,9 @@ const link = (option: ScheduleOption) => {
       </p>
     ) : (
       <>
-        {Astro.url.searchParams.get('saved') === '1' && (
+        {notice && (
           <p class="notice" role="status">
-            Saved. The plan below starts from your updated calendar.
+            {notice}
           </p>
         )}
         {changed && (
@@ -199,8 +208,8 @@ const link = (option: ScheduleOption) => {
               <p class="hint">
                 {whole.plan.unknownDays} day
                 {whole.plan.unknownDays === 1 ? ' is' : 's are'} left out of
-                these totals because an address has no ZIP code. Add it to
-                include them.
+                these totals because an address has no ZIP code or town. Add it
+                to include them.
               </p>
             )}
             {whole.plan.steps.length ? (
@@ -231,6 +240,19 @@ const link = (option: ScheduleOption) => {
                             </strong>
                           </p>
                           <p class="small">Starts {shortDay(move.toDate)}</p>
+                          {weekdayOf(move.on) !== weekdayOf(move.toDate) && (
+                            <form method="post" action="/calendar/assistant">
+                              <input
+                                type="hidden"
+                                name="clientId"
+                                value={move.clientId}
+                              />
+                              <button class="quiet" name="day" value="stays">
+                                Always keep on {weekdayOf(move.on)}s
+                                <span class="sr-only">: {move.client}</span>
+                              </button>
+                            </form>
+                          )}
                         </div>
                       ))}
                       <p class="saved">
@@ -301,8 +323,50 @@ const link = (option: ScheduleOption) => {
               <p role="status">
                 {whole.plan.now.minutes
                   ? `No change saves at least 20 minutes of driving. Your next ${PLAN_DAYS / 7} weeks already work well.`
-                  : 'Add your repeating cleanings, link them to client profiles, and this page will look for less driving.'}
+                  : 'Once your regular clients are on this calendar, this page will look for less driving.'}
               </p>
+            )}
+            {whole.plan.people.length > 0 && (
+              <>
+                <h3 id="days-title">Who stays on their day</h3>
+                <p>
+                  A client marked “always” is never moved to another day here.
+                  You can change your mind any time.
+                </p>
+                <ul class="people" aria-labelledby="days-title">
+                  {whole.plan.people.map((person) => (
+                    <li>
+                      <div>
+                        <a href={`/clients/edit?id=${person.clientId}`}>
+                          {person.client}
+                        </a>
+                        <p>
+                          {person.dayStays
+                            ? `🔒 Always ${weekdayOf(person.on)}s`
+                            : `${weekdayOf(person.on)}s, open to other days`}
+                        </p>
+                      </div>
+                      <form method="post" action="/calendar/assistant">
+                        <input
+                          type="hidden"
+                          name="clientId"
+                          value={person.clientId}
+                        />
+                        <button
+                          class="quiet"
+                          name="day"
+                          value={person.dayStays ? 'opened' : 'stays'}
+                        >
+                          {person.dayStays
+                            ? 'Allow other days'
+                            : `Always keep on ${weekdayOf(person.on)}s`}
+                          <span class="sr-only">: {person.client}</span>
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </>
             )}
             {whole.plan.kept.length > 0 && (
               <details>
@@ -423,11 +487,11 @@ const link = (option: ScheduleOption) => {
           </section>
         )}
         <p class="hint">
-          Drives are estimates from ZIP codes, not real routes, and addresses
-          stay on this site. Plans use weekdays from 8 AM to 6 PM, respect each
-          client’s flexibility, and work around personal time and Apple events.
-          Changes are also checked for clashes over the next {LOOK_AHEAD} days.
-          A better plan could still exist.{' '}
+          Drives are estimates from ZIP codes and towns, not real routes, and
+          addresses stay on this site. Plans use weekdays from 8 AM to 6 PM,
+          respect each client’s flexibility, and work around personal time and
+          Apple events. Changes are also checked for clashes over the next{' '}
+          {LOOK_AHEAD} days. A better plan could still exist.{' '}
           <a href="/calendar/assistant">See the whole plan</a>
         </p>
       </>
@@ -554,6 +618,35 @@ const link = (option: ScheduleOption) => {
   .steps form {
     display: block;
     margin: auto 0 0;
+  }
+  .people {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0;
+    list-style: none;
+  }
+  .people li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow-wrap: anywhere;
+  }
+  .people p,
+  .people form {
+    margin: 0;
+  }
+  .people form {
+    display: block;
+  }
+  button.quiet {
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
   }
   .steps p {
     margin: 0.35rem 0;

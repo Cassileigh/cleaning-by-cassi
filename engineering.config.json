@@ -28,7 +28,8 @@
     "/calendar/blocks",
     "/calendar/week",
     "/calendar/assistant",
-    "/calendar/import"
+    "/calendar/import",
+    "/calendar/regulars"
   ],
   "browser": {
     "themeKey": null,

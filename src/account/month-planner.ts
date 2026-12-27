@@ -66,7 +66,15 @@ export type MonthPlan = {
   days: { date: string; before: Stop[]; after: Stop[] }[];
   /** Repeating bookings that were left alone, and why. */
   kept: { client: string; reason: string }[];
-  /** Days left out of the totals because a ZIP code is missing. */
+  /** Every client with a repeating booking, and whether their day may change. */
+  people: {
+    clientId: number;
+    client: string;
+    on: string;
+    time: string;
+    dayStays: boolean;
+  }[];
+  /** Days left out of the totals because an address has no ZIP code or town. */
   unknownDays: number;
 };
 type Item = Stop & { series: number | null; place: number };
@@ -77,6 +85,10 @@ type Series = {
   time: number;
 };
 type Choice = { dates: string[]; time: number };
+
+/** Clients whose weekday is promised to them. Only an owner changes this. */
+export const dayStays = ({ flexibility }: Pick<Client, 'flexibility'>) =>
+  flexibility === 'fixed' || flexibility === 'day';
 
 /** The Monday at least three days away, so clients get some notice. */
 export function planStart(today: string) {
@@ -127,6 +139,7 @@ export function planMonth(
   );
 
   const kept: MonthPlan['kept'] = [];
+  const people = new Map<number, MonthPlan['people'][number]>();
   const movable: Series[] = [];
   const own = Map.groupBy(
     inside.filter((visit) => !visit.apple && visit.repeats !== 'none'),
@@ -139,15 +152,23 @@ export function planMonth(
     const reason = !client
       ? 'Not linked to a client profile.'
       : client.flexibility === 'fixed'
-        ? 'Their profile says the day and time are fixed.'
+        ? 'Their day and time always stay the same.'
         : dates.some((day) => unclear.has(day))
-          ? 'A ZIP code is missing on one of these days.'
+          ? 'An address on one of these days has no ZIP code or town.'
           : // Moving a run would bring back a visit that was cancelled or moved.
             locked.has(visit.id) ||
               visitDays({ ...visit, starts_on: visit.on }, from, to).length !==
                 dates.length
             ? 'One of their coming visits was already changed on its own.'
             : '';
+    if (client && !people.has(client.id))
+      people.set(client.id, {
+        clientId: client.id,
+        client: client.name,
+        on: visit.on,
+        time: visit.start_time,
+        dayStays: dayStays(client),
+      });
     if (reason) kept.push({ client: visit.client, reason });
     else
       movable.push({
@@ -377,6 +398,7 @@ export function planMonth(
       .filter(([day, list]) => list !== original.get(day))
       .map(([date, after]) => ({ date, before: original.get(date)!, after })),
     kept,
+    people: [...people.values()],
     unknownDays: unclear.size,
   };
 }
@@ -447,13 +469,15 @@ export async function loadMonthPlan(db: Database, today: string) {
 }
 
 export type Approval =
-  { outcome: 'done' | 'changed' } | { outcome: 'refused'; status: number };
+  | { outcome: 'done'; notice: 'saved' | 'stays' | 'opened' }
+  | { outcome: 'changed' }
+  | { outcome: 'refused'; status: number };
 
 /**
- * Saves one step the owner approved. The plan is worked out again first, and
- * only a step that is still in it, unchanged, is saved.
+ * Saves one step the owner approved, or whether a client's day may change. The
+ * plan is worked out again first, and only a step still in it is saved.
  */
-export async function approveStep(
+export async function changePlan(
   db: Database,
   personId: number,
   request: Request,
@@ -470,18 +494,44 @@ export async function approveStep(
   });
   if (!parsed.ok) return { outcome: 'refused', status: parsed.status };
   const { plan, find } = await loadMonthPlan(db, localDay(now));
+  const choice = parsed.data.get('day');
+  if (choice === 'stays' || choice === 'opened') {
+    const person = plan.people.find(
+      ({ clientId }) => String(clientId) === parsed.data.get('clientId'),
+    );
+    if (!person) return { outcome: 'changed' };
+    // Only the day is decided here; whether the time may change is kept as it was.
+    await db
+      .prepare(
+        choice === 'stays'
+          ? `UPDATE clients SET flexibility = CASE flexibility WHEN 'time' THEN 'fixed'
+               WHEN 'flexible' THEN 'day' ELSE flexibility END,
+               preferred_day = ?1, updated_by = ?2, updated_at = ?3 WHERE id = ?4`
+          : `UPDATE clients SET flexibility = CASE flexibility WHEN 'fixed' THEN 'time'
+               WHEN 'day' THEN 'flexible' ELSE flexibility END,
+               preferred_day = ?1, updated_by = ?2, updated_at = ?3 WHERE id = ?4`,
+      )
+      .bind(weekday(person.on), personId, now, person.clientId)
+      .run();
+    return { outcome: 'done', notice: choice };
+  }
   const step = plan.steps.find(({ key }) => key === parsed.data.get('step'));
   if (!step?.ready || step.clashes.length) return { outcome: 'changed' };
   await db.batch(
-    step.moves.flatMap((move) =>
-      moveLaterVisits(
+    step.moves.flatMap((move) => [
+      db
+        .prepare(
+          'UPDATE clients SET preferred_day = ?, preferred_time = ? WHERE id = ?',
+        )
+        .bind(weekday(move.toDate), move.toTime, move.clientId),
+      ...moveLaterVisits(
         db,
         personId,
         find(move),
         { date: move.toDate, time: move.toTime },
         now,
       ),
-    ),
+    ]),
   );
-  return { outcome: 'done' };
+  return { outcome: 'done', notice: 'saved' };
 }

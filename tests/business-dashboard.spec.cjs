@@ -21,6 +21,7 @@ const privatePages = [
   '/calendar/blocks',
   '/calendar/assistant',
   '/calendar/import',
+  '/calendar/regulars',
 ];
 let clientId;
 let cleaningId;
@@ -527,6 +528,59 @@ test('monthly suggestions open the review form without booking anything', async 
     page.getByRole('combobox', { name: 'Repeats', exact: true }),
   ).toHaveValue('weekly');
   expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
+});
+
+test('a regular from Apple is reviewed, added and kept on their day', async ({
+  page,
+}) => {
+  const now = Date.now();
+  const start = new Date(now + 5 * 86_400_000);
+  const visits = Array.from({ length: 28 }, (_, index) => ({
+    on: new Date(start.getTime() + index * 14 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    time: '09:00',
+    minutes: 180,
+    title: 'Synthetic Regular',
+    place: '1 Test St, Neenah, WI',
+  }));
+  const db = open();
+  try {
+    db.exec('DELETE FROM apple_calendar');
+    db.prepare(
+      "INSERT INTO apple_calendar (id,link,visits,read_at,tried_at) VALUES (1,'https://p01-caldav.icloud.com/published/2/test',?,?,?)",
+    ).run(JSON.stringify(visits), now, now);
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, '/calendar/regulars');
+  const card = page.getByRole('form', { name: 'Add Synthetic Regular' });
+  await expect(card.getByLabel(/^Can their day/)).toHaveValue('fixed');
+  await card.getByLabel(/^Price per visit/).fill('lots');
+  await card.getByRole('button', { name: /^Add this client/ }).click();
+  await expect(page.getByRole('alert')).toContainText('dollar amount');
+  await expect(card.getByLabel(/^Price per visit/)).toHaveValue('lots');
+  await card.getByLabel(/^Price per visit/).fill('120');
+  await card.getByRole('button', { name: /^Add this client/ }).click();
+  await expect(page.getByRole('status').first()).toContainText('Added.');
+  await visit(page, '/calendar/assistant');
+  const person = page
+    .getByRole('list', { name: 'Who stays on their day' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Synthetic Regular' });
+  await expect(person).toContainText('🔒 Always');
+  await person.getByRole('button', { name: /^Allow other days/ }).click();
+  await expect(person).toContainText('open to other days');
+  await person.getByRole('button', { name: /^Always keep on/ }).click();
+  await expect(person).toContainText('🔒 Always');
+  const later = open();
+  try {
+    later.exec('DELETE FROM apple_regulars');
+    later.exec('DELETE FROM apple_calendar');
+  } finally {
+    later.close();
+  }
 });
 
 test('a big phone photo is made small before it leaves the device', async ({

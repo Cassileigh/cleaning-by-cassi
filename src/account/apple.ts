@@ -12,7 +12,7 @@ const FRESH_MS = 15 * 60_000;
 const RETRY_MS = 5 * 60_000;
 const DAY_MS = 86_400_000;
 const DAYS_BACK = 100;
-const DAYS_AHEAD = 400;
+export const DAYS_AHEAD = 400;
 
 type Row = {
   link: string;

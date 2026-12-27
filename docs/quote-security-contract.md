@@ -124,6 +124,21 @@ way, and limits time and size. Only time, title and place are kept; notes and gu
 dropped. The copy is read again when an owner opens the calendar and it is 15 minutes
 old. A failed read keeps the last good copy and says so. Nothing is written to Apple.
 
+`/calendar/regulars` offers repeating Apple events (three or more coming visits at one time,
+at most one in five off the pattern) for review. Adding one is a same-origin owner POST that
+names the exact pattern; it is found again first, then the client, booking, missing dates and
+an `apple_regulars` row are saved in one batch. That row hides only Apple copies with the same
+title, time and pattern dates, so anything else in Apple still shows. "Use Apple again"
+removes the client's coming visits here and keeps past ones. Nothing is written to Apple.
+
+A client's `flexibility` is `fixed` (same day and time), `day` (same weekday), `time` (same
+time) or `flexible`. New regulars start `fixed`. No suggestion moves a `fixed` or `day` client
+to another weekday; an owner can still edit a booking by hand.
+
+An address with no known ZIP code uses its town's center from `src/account/town-places.json`
+(2025 U.S. Census place and county subdivision Gazetteers, same radius), only when the town
+is followed by Wisconsin or WI. Town names shared by several places are left out.
+
 `tests/calendar.test.mjs` and `tests/route.test.mjs` cover the rules. `tests/calendar.spec.cjs` signs in to the
 local preview's own throwaway database, never a real one.
 
