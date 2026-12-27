@@ -1055,56 +1055,64 @@ test('a visit is moved by dragging or by Move, and only after review', async ({
   expect(where()[1]).toBe(`9102 ${day(9)}`);
 });
 
+// Fifteen accessibility scans in one test left a slow Mac no time to finish.
+const workspacePages = {
+  daily: (last) => [
+    '/dashboard',
+    `/calendar/week?on=${last.starts_on}&move=${last.id}&from=${last.starts_on}`,
+    '/clients?archived=1',
+    `/clients/edit?id=${clientId}`,
+    '/business?from=2027-03-01&to=2027-03-31',
+  ],
+  planning: () => [
+    `/business?client=${clientId}`,
+    '/calendar/week',
+    '/calendar/blocks',
+    `/calendar/assistant?month=2027-03&clientId=${clientId}`,
+    '/calendar/assistant',
+  ],
+  records: () => [
+    '/calendar/import',
+    '/calendar/new-client',
+    '/business/report?year=2026',
+    '/clients/quotes',
+    '/clients/edit?quote=1',
+  ],
+};
 for (const width of [320, 1440])
-  for (const colorScheme of ['light', 'dark']) {
-    test(`private workspace fits ${width}px in ${colorScheme} with accessible real controls`, async ({
-      page,
-    }) => {
-      await owner(page);
-      await page.setViewportSize({ width, height: 900 });
-      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await page.addInitScript({ content: axe.source });
-      const [last] = read('SELECT id, starts_on FROM cleanings LIMIT 1');
-      for (const path of [
-        '/dashboard',
-        `/calendar/week?on=${last.starts_on}&move=${last.id}&from=${last.starts_on}`,
-        '/clients?archived=1',
-        `/clients/edit?id=${clientId}`,
-        '/business?from=2027-03-01&to=2027-03-31',
-        `/business?client=${clientId}`,
-        '/calendar/week',
-        '/calendar/blocks',
-        `/calendar/assistant?month=2027-03&clientId=${clientId}`,
-        '/calendar/assistant',
-        '/calendar/import',
-        '/calendar/new-client',
-        '/business/report?year=2026',
-        '/clients/quotes',
-        '/clients/edit?quote=1',
-      ]) {
-        await visit(page, path);
-        await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
-        expect(
-          await page.evaluate(
-            () => document.documentElement.scrollWidth <= innerWidth,
-          ),
-          path,
-        ).toBe(true);
-        const violations = await page.evaluate(async () =>
-          (await axe.run()).violations.map(({ id, nodes }) => ({
-            id,
-            nodes: nodes.map((node) => node.target),
-          })),
-        );
-        expect(violations, path).toEqual([]);
-        if (path === '/dashboard')
-          await page.screenshot({
-            path: test.info().outputPath('dashboard.png'),
-            fullPage: true,
-          });
-        if (path === '/calendar/import') {
-          await expect(page.getByLabel(/^Planner photo/)).toBeVisible();
+  for (const colorScheme of ['light', 'dark'])
+    for (const [group, pages] of Object.entries(workspacePages))
+      test(`private workspace ${group} pages fit ${width}px in ${colorScheme} with accessible real controls`, async ({
+        page,
+      }) => {
+        await owner(page);
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+        await page.addInitScript({ content: axe.source });
+        const [last] = read('SELECT id, starts_on FROM cleanings LIMIT 1');
+        for (const path of pages(last)) {
+          await visit(page, path);
+          await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+          expect(
+            await page.evaluate(
+              () => document.documentElement.scrollWidth <= innerWidth,
+            ),
+            path,
+          ).toBe(true);
+          const violations = await page.evaluate(async () =>
+            (await axe.run()).violations.map(({ id, nodes }) => ({
+              id,
+              nodes: nodes.map((node) => node.target),
+            })),
+          );
+          expect(violations, path).toEqual([]);
+          if (path === '/dashboard')
+            await page.screenshot({
+              path: test.info().outputPath('dashboard.png'),
+              fullPage: true,
+            });
+          if (path === '/calendar/import') {
+            await expect(page.getByLabel(/^Planner photo/)).toBeVisible();
+          }
         }
-      }
-    });
-  }
+      });
