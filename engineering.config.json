@@ -30,7 +30,8 @@
     "/calendar/assistant",
     "/calendar/import",
     "/calendar/regulars",
-    "/calendar/new-client"
+    "/calendar/new-client",
+    "/business/report"
   ],
   "browser": {
     "themeKey": null,

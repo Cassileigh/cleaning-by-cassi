@@ -179,6 +179,12 @@ occurrence count; unknown travel cannot claim savings. It writes nothing. The bo
 form re-reads current data and asks for one-visit or future-series scope before saving.
 This is a one-client heuristic, not a global optimizer; the 90-day fit horizon is visible.
 
+`business-report.ts` serves `/business/report`, read-only and for owners. It counts completed
+visits still on the calendar at each booking's price, and actual records only. Estimated miles
+come from the same ZIP and town centers, stay apart from recorded miles, and leave out days with
+an unknown address. The records download has the same sign-in check, is never cached, and
+quotes cells that a spreadsheet could run as a formula.
+
 `new-client-days.ts` serves `/calendar/new-client`: a same-origin owner POST with a known ZIP
 code or town, never a name or street. It keeps nothing and moves nobody. An offer fits the
 booking form's overlap, drive and time-off rules on at least three quarters of its dates, and

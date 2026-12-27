@@ -1,0 +1,292 @@
+---
+import { env } from 'cloudflare:workers';
+import PageLayout from '../../layouts/PageLayout.astro';
+import {
+  currentOwner,
+  privateRedirect,
+  type AccountBindings,
+} from '../../account/actions';
+import {
+  recordsCsv,
+  validYear,
+  yearReport,
+  type Figures,
+  type YearReport,
+} from '../../account/business-report';
+import { localDay, longMonth } from '../../account/calendar';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+const bindings: AccountBindings = env;
+if (!(await currentOwner(Astro.request, bindings)))
+  return privateRedirect('/account', 303);
+const thisYear = localDay().slice(0, 4);
+const asked = Astro.url.searchParams.get('year') ?? thisYear;
+const year = validYear(asked) ? asked : thisYear;
+let report: YearReport | null = null;
+try {
+  report = await yearReport(bindings.ACCOUNTS!, year);
+} catch {
+  console.error('The year report could not be opened.');
+  Astro.response.status = 503;
+}
+if (report && Astro.url.searchParams.get('download') === 'records')
+  return new Response(recordsCsv(report.records), {
+    headers: {
+      'Cache-Control': 'no-store',
+      'Content-Disposition': `attachment; filename="cleaning-records-${year}.csv"`,
+      'Content-Type': 'text/csv; charset=utf-8',
+      'X-Content-Type-Options': 'nosniff',
+      'X-Robots-Tag': 'noindex, nofollow',
+    },
+  });
+const money = (cents: number) =>
+  new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
+    cents / 100,
+  );
+const hours = (minutes: number) =>
+  `${(minutes / 60).toLocaleString('en-US', { maximumFractionDigits: 1 })} hours`;
+const miles = (value: number) =>
+  value.toLocaleString('en-US', { maximumFractionDigits: 1 });
+const rows = (figures: Figures) =>
+  [
+    [
+      'Completed visits',
+      `${figures.visits}${figures.unpriced ? ` (${figures.unpriced} with no price)` : ''}`,
+    ],
+    ['Time cleaning', hours(figures.cleaningMinutes)],
+    ['Earned', money(figures.earned)],
+    ['Received', money(figures.received)],
+    ['Expenses', money(figures.expenses)],
+    ['Received minus expenses', money(figures.received - figures.expenses)],
+    ['Miles you recorded', miles(figures.milesTenths / 10)],
+    [
+      'Miles, estimated',
+      figures.unknownDays && !figures.estimatedMiles
+        ? 'Not known'
+        : `about ${miles(Math.round(figures.estimatedMiles))}`,
+    ],
+  ] as const;
+const used = (figures: Figures) =>
+  figures.visits > 0 ||
+  figures.received !== 0 ||
+  figures.expenses !== 0 ||
+  figures.milesTenths !== 0;
+const months = report?.months.filter(used) ?? [];
+const total = report?.total;
+// Only when every visit has a price and place; a partial figure would mislead.
+const hourly =
+  total && total.visits && !total.unpriced && !total.unknownDays
+    ? total.earned / ((total.cleaningMinutes + total.estimatedDriving) / 60)
+    : null;
+---
+
+<PageLayout
+  manifest="/team.webmanifest"
+  title="Year report | Cleaning by Cassi"
+  description="Private yearly totals by month."
+  noindex
+>
+  <div class="report">
+    <nav aria-label="Private workspace">
+      <a href="/dashboard">Dashboard</a>
+      <a href="/business">Money &amp; mileage</a>
+    </nav>
+    <h1>{year} at a glance</h1>
+    <nav aria-label="Years">
+      {validYear(String(Number(year) - 1)) && (
+        <a href={`/business/report?year=${Number(year) - 1}`}>
+          ← {Number(year) - 1}
+        </a>
+      )}
+      {year < thisYear && (
+        <a href={`/business/report?year=${Number(year) + 1}`}>
+          {Number(year) + 1} →
+        </a>
+      )}
+    </nav>
+    {!report || !total ? (
+      <p role="alert">This report couldn’t be opened. Please try again soon.</p>
+    ) : !months.length ? (
+      <p>
+        Nothing to show for {year} yet. Mark visits completed on the calendar,
+        and record payments, expenses and miles in{' '}
+        <a href="/business">Money &amp; mileage</a>.
+      </p>
+    ) : (
+      <>
+        <section class="card" aria-labelledby="year-title">
+          <h2 id="year-title">The whole year</h2>
+          <dl>
+            {rows(total).map(([name, value]) => (
+              <div>
+                <dt>{name}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+            {hourly !== null && (
+              <div>
+                <dt>Earned an hour, with estimated driving</dt>
+                <dd>about {money(hourly)}</dd>
+              </div>
+            )}
+          </dl>
+          {total.unknownDays > 0 && (
+            <p class="hint">
+              {total.unknownDays} day{total.unknownDays === 1 ? ' is' : 's are'}{' '}
+              left out of the estimated miles because an address has no ZIP code
+              or town.
+            </p>
+          )}
+          {/* No download attribute: it would save the sign-in page as a file once signed out. */}
+          {report.records.length > 0 && (
+            <a
+              class="download"
+              href={`/business/report?year=${year}&download=records`}
+            >
+              Download {year} records for a spreadsheet
+            </a>
+          )}
+        </section>
+        <h2>Month by month</h2>
+        <div class="months">
+          {months.map((figures) => (
+            <section class="card">
+              <h3>{longMonth(figures.month).split(' ')[0]}</h3>
+              <dl>
+                {rows(figures).map(([name, value]) => (
+                  <div>
+                    <dt>{name}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          ))}
+        </div>
+        {report.clients.length > 0 && (
+          <>
+            <h2 id="clients-title">By client</h2>
+            <ul class="clients" aria-labelledby="clients-title">
+              {report.clients.map((client) => (
+                <li>
+                  <strong>
+                    {client.id === null ? (
+                      client.name
+                    ) : (
+                      <a href={`/clients/edit?id=${client.id}`}>
+                        {client.name}
+                      </a>
+                    )}
+                  </strong>
+                  <span>
+                    {client.visits} visit{client.visits === 1 ? '' : 's'} ·
+                    earned {money(client.earned)}
+                    {client.id === null
+                      ? ' · not linked to a profile'
+                      : ` · received ${money(client.received)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </>
+    )}
+    <p class="hint">
+      “Earned” is completed visits at each booking’s price. “Received”, expenses
+      and recorded miles are only what you entered, and planned entries are left
+      out. Estimated miles come from ZIP codes and towns for days with completed
+      visits; they are not a mileage log. Visits that are only on the Apple
+      calendar aren’t counted. This is a summary, not tax advice.
+    </p>
+  </div>
+</PageLayout>
+
+<style>
+  .report {
+    max-width: 60rem;
+    margin: 0 auto;
+  }
+  h1 {
+    font-size: clamp(2.2rem, 6vw, 3.6rem);
+  }
+  h2 {
+    margin: 2rem 0 1rem;
+    font-size: 1.9rem;
+  }
+  h3,
+  .card h2 {
+    margin-top: 0;
+    font-size: 1.5rem;
+  }
+  nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.3rem 1.5rem;
+  }
+  a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--accent);
+    overflow-wrap: anywhere;
+  }
+  .card {
+    min-width: 0;
+    padding: clamp(1rem, 4vw, 1.5rem);
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface-soft);
+  }
+  .months {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+    gap: 1rem;
+  }
+  dl {
+    margin: 0;
+  }
+  dl div {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0 1rem;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border);
+  }
+  dt {
+    color: var(--muted);
+  }
+  dd {
+    margin: 0 0 0 auto;
+    font-weight: 700;
+  }
+  .clients {
+    padding: 0;
+    list-style: none;
+  }
+  .clients li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0 1.5rem;
+    min-height: 44px;
+    padding: 0.4rem 0;
+    border-bottom: 1px solid var(--border);
+    overflow-wrap: anywhere;
+  }
+  .download {
+    margin-top: 1rem;
+    font-weight: 700;
+  }
+  .hint {
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+  a:focus-visible {
+    outline: 3px solid var(--site-focus);
+    outline-offset: 3px;
+  }
+</style>
