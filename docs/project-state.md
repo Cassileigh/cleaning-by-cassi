@@ -4,6 +4,16 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## December 27 automatic release after approval — release pending
+
+A release whose approval outlasts Cloudflare's 12-minute wait now starts its own build
+through a Deploy Hook (`scripts/release-build.mjs`); the gate is unchanged. It stays off until
+the owner saves the GitHub Actions secret `CLOUDFLARE_DEPLOY_HOOK`, so it is untested against
+Cloudflare. A push Smoke run waits up to 45 minutes instead of 15, which ends the false alerts
+from slow Safari queues. The shared `src/gas-price-engine.ts` reads the
+free weekly Midwest average from the U.S. Energy Information Administration; no page uses it
+yet. The daily schedule also runs `src/daily-upkeep.ts`; nothing uses it yet.
+
 ## December 27 dependency updates — release pending
 
 Astro 7.5.3 and `@simplewebauthn/server` 14.2.1 (runtime); Playwright 1.66.1, `cf` 1.3.0 and

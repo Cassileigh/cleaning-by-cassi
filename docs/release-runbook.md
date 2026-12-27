@@ -71,6 +71,15 @@ group per SHA, so a later Smoke event can cancel the Smoke-triggered run; then r
 Integrity manually on `main` (`workflow_dispatch`) for the deployed SHA. Roll back
 by
 reverting on `main` through a normal PR so the gated pipeline redeploys.
+
+When approval arrives more than ten minutes after the push, the Release Approval job also
+asks Cloudflare for a new build of `main` through a Deploy Hook. That build runs the same
+gate, so the hook can never release an unapproved revision. The hook address is a
+credential: it lives only in the GitHub Actions secret `CLOUDFLARE_DEPLOY_HOOK` and is never
+printed. Without the secret nothing is sent, and the manual retry still applies. If
+the job fails after publishing approval, fix the hook and re-run that job. A push Smoke run
+waits up to 45 minutes for its release; scheduled and manual runs still wait 15.
+
 The release publisher uses the trusted workflow revision and ephemeral GitHub
 token; it checks the latest five exact-main push workflows and current main before
 publishing the configured dedicated refs. Missing, malformed, stale or unavailable
