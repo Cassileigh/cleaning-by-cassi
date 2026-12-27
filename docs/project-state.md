@@ -4,21 +4,41 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 one menu for the private pages — release pending
+## December 27 Safari on Intel Macs — candidate
+
+Half of the Safari attempts from December 23 to 27 on both sites never got a machine. GitHub
+reported capacity limits for Apple silicon Macs only, so Safari and Browser Diagnostics now use
+`macos-15-intel`. `macos-26-intel` was tried first and could not open Safari. The required check
+is unchanged. 42 of the last 50 failed
+Workers Builds on both sites were the 12-minute approval wait, not a build error. The owner
+saved both deploy hooks on December 27; the first late approval will show whether they work.
+
+## December 27 one menu for the private pages — verified
+
+[PR #209](https://github.com/Cassileigh/cleaning-by-cassi/pull/209) merged as
+`f7829f76f87d49f03d82502fd5f1bb7c69f773cd`. Main workflows, Smoke, Integrity and `/api/release`
+on both hostnames passed, and signed-out visitors are sent to `/account`. The first Workers
+Build reached the 12-minute CI wait and was retried once after approval.
 
 The owner reported that moving around the private pages was a maze: nine different menus, none on
 the booking form. They now share one menu, the same tabs in each section and one Back link that
 names where it goes, following the AlienX Orders admin. Checked in Chromium at 320, 390 and
 1280 px; not yet tried on a real phone.
 
-## December 27 private quote requests and gas price — release pending
+## December 27 private quote requests and gas price — verified
+
+Released with the menu in PR #209.
 
 Migration `0013_quote_requests` keeps a private 60-day copy of each accepted quote request.
 `/clients/quotes` shows it to owners with days that would fit, and fills in a new profile they
 check and save. The Money page and schedule assistant start from the weekly Midwest gas average,
 which an owner can type over. Tested with synthetic records only; no real request has used it.
 
-## December 27 automatic release after approval — release pending
+## December 27 automatic release after approval — verified
+
+[PR #207](https://github.com/Cassileigh/cleaning-by-cassi/pull/207) merged as
+`e15a087b94f5142f8616f2dea02eb8b39d9d8ebe`. Main workflows, Smoke, Integrity and `/api/release`
+on both hostnames passed.
 
 A release whose approval outlasts Cloudflare's 12-minute wait now starts its own build
 through a Deploy Hook (`scripts/release-build.mjs`); the gate is unchanged. It stays off until
@@ -28,7 +48,11 @@ from slow Safari queues. The shared `src/gas-price-engine.ts` reads the
 free weekly Midwest average from the U.S. Energy Information Administration; no page uses it
 yet. The daily schedule also runs `src/daily-upkeep.ts`; nothing uses it yet.
 
-## December 27 dependency updates — release pending
+## December 27 dependency updates — verified
+
+[PR #204](https://github.com/Cassileigh/cleaning-by-cassi/pull/204) merged as
+`d7ee653489f2076e895bb179b9fe40fb25495a17`. Its own `main` Safari run got no Mac, so it was never
+released alone; it went live as part of `e15a087`, whose checks all passed.
 
 Astro 7.5.3 and `@simplewebauthn/server` 14.2.1 (runtime); Playwright 1.66.1, `cf` 1.3.0 and
 Lighthouse 13.9.1 (tools). The passkey engine names its own key types, so 14.2.0's new default

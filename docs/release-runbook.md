@@ -54,6 +54,13 @@ direct main push, force reset, weakened gate or retry-until-green. Auto-merge on
 under these protections; delete temporary heads after verified merge. Observed
 ruleset 23093180 has no bypass; zero human approvals does not waive PRs/checks.
 
+Safari and Browser Diagnostics run on `macos-15-intel`, a standard runner that is free for
+public repositories. `macos-latest` is Apple silicon, and from December 23 to 27 GitHub had
+none free for about half of the attempts on both sites, each cancelled after 15 minutes.
+Real Safari still runs and still blocks a release.
+Do not move to `macos-26-intel` without a trial: on December 27 the same Safari 27.2 passed 8 of
+8 runs on macOS 15 and could not be opened by its driver in 8 of 8 runs on macOS 26.
+
 Cloudflare Workers: main, root /, npm run build, **npm run deploy**.
 The deployment command checks exact-main approved/rejected Git refs, clean
 checkout and Workers build revision, then validates the production Worker target
