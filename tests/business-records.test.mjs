@@ -168,8 +168,14 @@ test('active owners alone may create or delete and both mutations require exact 
   );
   assert.equal((await list(db)).length, 1);
   assert.deepEqual(await send(db, { action: 'delete', id: String(id) }), {
-    outcome: 'done',
+    outcome: 'blocked',
+    status: 400,
   });
+  assert.equal((await list(db)).length, 1);
+  assert.deepEqual(
+    await send(db, { action: 'delete', id: String(id), confirm: 'yes' }),
+    { outcome: 'done' },
+  );
   assert.equal((await list(db)).length, 0);
   db.sqlite.close();
 });
@@ -219,6 +225,65 @@ test('period queries stay bounded to valid dates and do not fabricate calendar r
   );
   await assert.rejects(() =>
     app.listBusinessRecords(db, '2026-12-31', '2026-12-01'),
+  );
+  db.sqlite.close();
+});
+
+test('a client’s balance is their completed visits minus payments received', async () => {
+  const db = database();
+  db.sqlite.exec(`
+    INSERT INTO clients (id,name,created_at,updated_at) VALUES (1,'Home A',0,0),(2,'Home B',0,0);
+    INSERT INTO cleanings (id,client,starts_on,start_time,minutes,repeats,client_id,rate_cents,created_at,updated_at)
+      VALUES (1,'Home A','2026-12-07','09:00',180,'weekly',1,12000,0,0),
+             (2,'Home A','2026-12-09','09:00',180,'none',1,0,0,0),
+             (3,'Home B','2026-12-08','09:00',180,'none',2,9000,0,0);
+    INSERT INTO visit_completion (cleaning_id,visit_on,completed_at,updated_by) VALUES
+      (1,'2026-12-07',0,1),(1,'2026-12-14',0,1),(1,'2026-12-21',0,1),(1,'2026-12-16',0,1),
+      (2,'2026-12-09',0,1),(3,'2026-12-08',0,1);
+    INSERT INTO skipped_visits (cleaning_id,visit_on) VALUES (1,'2026-12-21');`);
+  const look = async (id) => {
+    const { payments, ...totals } = plain(await app.clientMoney(db, id));
+    return { ...totals, payments: payments.length };
+  };
+  // A canceled visit and a mark on a day the booking doesn't fall on aren't charged.
+  assert.deepEqual(await look(1), {
+    completed: 3,
+    unpriced: 1,
+    charged: 24000,
+    paid: 0,
+    balance: 24000,
+    payments: 0,
+  });
+  await send(db, { client_id: '1', amount: '200.50' });
+  // Only money actually received counts as a payment.
+  await send(db, {
+    client_id: '1',
+    status: 'planned',
+    submission_key: 'b'.repeat(64),
+  });
+  await send(db, {
+    client_id: '1',
+    type: 'expense',
+    submission_key: 'c'.repeat(64),
+  });
+  await send(db, { client_id: '2', submission_key: 'd'.repeat(64) });
+  await send(db, { submission_key: 'e'.repeat(64) });
+  assert.equal((await look(1)).balance, 3950);
+  assert.equal((await look(2)).balance, 9000 - 10029);
+  const records = await list(db);
+  assert.equal(records.filter(({ client }) => client === 'Home A').length, 3);
+  assert.equal(records.filter(({ client }) => client === null).length, 1);
+  for (const client_id of ['99', '0', '-1', 'x']) {
+    const result = await send(db, {
+      client_id,
+      submission_key: 'f'.repeat(64),
+    });
+    assert.deepEqual(result.problems, ['client_id']);
+  }
+  // The same submission can't be reused for somebody else.
+  assert.equal(
+    (await send(db, { client_id: '2', amount: '200.50' })).status,
+    409,
   );
   db.sqlite.close();
 });

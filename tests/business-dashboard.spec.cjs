@@ -406,6 +406,66 @@ test('business totals separate planned and actual while a calculator POST saves 
   );
 });
 
+test('a payment is recorded from a client’s balance and deleting it asks first', async ({
+  page,
+}) => {
+  const db = open();
+  let payer;
+  try {
+    const now = Date.now();
+    payer = Number(
+      db
+        .prepare(
+          "INSERT INTO clients (name,created_at,updated_at) VALUES ('Synthetic Payer',?,?)",
+        )
+        .run(now, now).lastInsertRowid,
+    );
+    const booking = db
+      .prepare(
+        "INSERT INTO cleanings (client,starts_on,start_time,minutes,repeats,client_id,rate_cents,created_at,updated_at) VALUES ('Synthetic Payer','2026-01-06','09:00',120,'none',?,15000,?,?)",
+      )
+      .run(payer, now, now).lastInsertRowid;
+    db.prepare(
+      "INSERT INTO visit_completion (cleaning_id,visit_on,completed_at,updated_by) VALUES (?,'2026-01-06',?,1)",
+    ).run(booking, now);
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, `/clients/edit?id=${payer}`);
+  const money = page.locator('.money');
+  await expect(money).toContainText('Still owed');
+  await expect(money).toContainText('$150.00');
+  await page.getByRole('link', { name: 'Record a payment' }).click();
+  await expect(
+    page.getByRole('heading', {
+      name: 'Record a payment from Synthetic Payer',
+    }),
+  ).toBeVisible();
+  await expect(page.locator('[name="amount"]')).toHaveValue('150.00');
+  await page.locator('[name="amount"]').fill('170');
+  await page.getByRole('button', { name: 'Save record', exact: true }).click();
+  await expect(page.getByText('Payment record saved.')).toBeVisible();
+  await expect(money).toContainText('Paid ahead');
+  await expect(money).toContainText('$20.00');
+  await visit(page, '/business');
+  const record = page
+    .locator('.records li')
+    .filter({ hasText: 'Synthetic Payer' });
+  const sure = record.getByRole('button', { name: /^Yes, delete/ });
+  await expect(sure).toBeHidden();
+  await record.locator('summary').click();
+  await sure.click();
+  await expect(record).toHaveCount(0);
+  const after = open();
+  try {
+    after.prepare('DELETE FROM cleanings WHERE client_id = ?').run(payer);
+    after.prepare('DELETE FROM clients WHERE id = ?').run(payer);
+  } finally {
+    after.close();
+  }
+});
+
 test('a synthetic photo draft is reviewed before booking and cannot be saved twice', async ({
   page,
   request,
@@ -689,6 +749,7 @@ for (const width of [320, 1440])
         '/clients?archived=1',
         `/clients/edit?id=${clientId}`,
         '/business?from=2027-03-01&to=2027-03-31',
+        `/business?client=${clientId}`,
         '/calendar/week',
         '/calendar/blocks',
         `/calendar/assistant?month=2027-03&clientId=${clientId}`,

@@ -4,7 +4,25 @@ Updated December 27, 2026; September 30 consolidation retained. This is the sole
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 27 regular clients from Apple — release pending
+## December 27 client payments — release pending
+
+A money or mileage record can belong to a client. A client's profile shows completed visits at
+each booking's price, payments received, and what is still owed or paid ahead. "Record a
+payment" starts from the amount owed. Deleting a record now asks first, and the server refuses
+a delete without that answer. Migration `0012_client_payments.sql` is applied to production
+(see the runbook for the bookmark).
+
+## December 27 month planner release — verified
+
+[PR #196](https://github.com/Cassileigh/cleaning-by-cassi/pull/196) merged as
+`8ccac59040db8c37dd4b1b1c4c0974ab7eba0af6` and carries the next three sections. Safari got no
+Mac twice on `main` and passed on the third run. The first Workers Build reached the
+12-minute CI wait and was retried once after approval. The first Smoke run failed because
+the site still served the earlier release; its re-run, Integrity and `/api/release` on both
+hostnames passed. Signed-out visits to the new pages go to `/account` on both hostnames.
+Not yet used with real clients or a real planner photo.
+
+## December 27 regular clients from Apple — verified
 
 `/calendar/regulars` finds repeating events on the connected Apple calendar and adds each one
 as a client with a repeating cleaning after an owner reviews it. `/calendar/assistant` lists
@@ -13,13 +31,13 @@ a ZIP code now use their Wisconsin town for drive estimates. The profile form's 
 flexibility choices had been described the wrong way round; no profile existed yet.
 Changes made here are not sent to Apple, so a moved client also needs changing there.
 
-## December 27 planner photo reader — release pending
+## December 27 planner photo reader — verified
 
 The reader now uses Gemma 4 and is switched on. Phone photos are made smaller on the device
 first, and an exact client name brings in that profile. See the release runbook for the one
 synthetic test done. No real planner has been read yet.
 
-## December 27 whole-month driving plan — release pending
+## December 27 whole-month driving plan — verified
 
 `/calendar/assistant` now plans every client's repeating visits together over the next four
 whole weeks: driving, miles and optional gas cost now against the plan, then each change to
@@ -27,10 +45,11 @@ approve. It moves one client or trades two, and saves only what the owner approv
 are ZIP estimates. It is a bounded search, so a better plan can exist. Not yet used with
 real clients; the production calendar was empty when this was written.
 
-## December 27 business dashboard — merged, production checks pending
+## December 27 business dashboard — verified
 
 [PR #193](https://github.com/Cassileigh/cleaning-by-cassi/pull/193) merged as
-`7bdc04f0baeb4b6db927a53ee0d30ffc94e56ec1`.
+`7bdc04f0baeb4b6db927a53ee0d30ffc94e56ec1`. Smoke passed and both hostnames served it; its
+signed-out redirects and Integrity were confirmed with the next release, `8ccac59`.
 
 The first full preparation passed 382 of 383 tests but failed the existing busy-year
 calendar-reader budget at 1.23 seconds (limit 1 second). The failed log is retained.
@@ -65,13 +84,12 @@ its completed mark; the new privacy wording sat under "Questions or corrections"
 dashboard offered the photo reader while it is off. Regression tests cover the first three.
 
 Migrations `0007`–`0010` are applied to production (see the runbook for the bookmark). No
-account, model, real client data, photo, quote, email or push was changed or sent. AI remains
-disabled pending account usage/free-plan verification and any model agreement by the owner.
-The two-attempt daily cap cannot guarantee account-wide zero AI charges. Production and
-human acceptance remain pending.
+account, model, real client data, photo, quote, email or push was changed or sent. AI was
+off in this release; the photo reader section above records how it was switched on.
+The two-attempt daily cap cannot guarantee account-wide zero AI charges. Human
+acceptance remains pending.
 
-Drag-and-drop, client-linked payment reconciliation,
-quote conversion and street-level routing are not implemented. Booking changes use
+Drag-and-drop, quote conversion and street-level routing are not implemented. Booking changes use
 the review form. Travel is explicitly ZIP-based. The one-client comparison checks a
 month, then 90 days in the booking form. Neither it nor the four-week plan can certify the
 best possible schedule or actual savings without road routes.

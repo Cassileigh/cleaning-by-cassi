@@ -8,10 +8,12 @@ import {
 } from '../../account/actions';
 import { randomToken } from '../../account/store';
 import { localDay } from '../../account/calendar';
+import { listClients, type Client } from '../../account/clients';
 import {
   businessTotals,
   calculateBusiness,
   changeBusinessRecords,
+  clientMoney,
   listBusinessRecords,
   validBusinessDate,
   type BusinessRecord,
@@ -54,6 +56,7 @@ let fields: RecordFields = {
   miles: '0',
   minutes: '0',
   status: 'actual',
+  client_id: '',
   submission_key: randomToken(),
 };
 let calculator: CalculatorFields = {
@@ -69,6 +72,9 @@ let problems: string[] = [];
 let calculatorProblems: string[] = [];
 let failed = false;
 let records: BusinessRecord[] = [];
+let clients: Client[] = [];
+// Set when this page was opened from a client's profile.
+let payer: Client | undefined;
 const formFailure = (status: number) =>
   new Response(
     'This form could not be accepted. Please go back and check your entries.',
@@ -81,6 +87,16 @@ const formFailure = (status: number) =>
     },
   );
 try {
+  clients = await listClients(bindings.ACCOUNTS!, true);
+  payer = clients.find(
+    ({ id }) => String(id) === Astro.url.searchParams.get('client'),
+  );
+  if (payer && Astro.request.method === 'GET') {
+    const { balance } = await clientMoney(bindings.ACCOUNTS!, payer.id);
+    fields.client_id = String(payer.id);
+    fields.label = 'Cleaning payment';
+    if (balance > 0) fields.amount = (balance / 100).toFixed(2);
+  }
   if (Astro.request.method === 'POST') {
     // The fixed action lives in the form URL, not in private calculator values.
     if (Astro.url.searchParams.get('action') === 'calculate') {
@@ -98,7 +114,12 @@ try {
       );
       if (result.outcome === 'blocked') return formFailure(result.status);
       if (result.outcome === 'done')
-        return privateRedirect(`/business?from=${from}&to=${to}`, 303);
+        return privateRedirect(
+          payer
+            ? `/clients/edit?id=${payer.id}&recorded=1#money-title`
+            : `/business?from=${from}&to=${to}`,
+          303,
+        );
       fields = result.fields;
       problems = result.problems;
       Astro.response.status = 400;
@@ -110,6 +131,11 @@ try {
   Astro.response.status = 503;
   failed = true;
 }
+const here = `/business?from=${from}&to=${to}`;
+const PROBLEM_NAMES: Record<string, string> = {
+  label: 'description',
+  client_id: 'client',
+};
 const totals = businessTotals(records);
 const money = (cents: number) =>
   new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' }).format(
@@ -198,18 +224,28 @@ const calcInputs = [
           </p>
         </section>
         <section aria-labelledby="add-title">
-          <h2 id="add-title">Add a record</h2>
+          <h2 id="add-title">
+            {payer ? `Record a payment from ${payer.name}` : 'Add a record'}
+          </h2>
+          {payer && (
+            <p class="hint">
+              The amount starts as what they still owe. Change it to what you
+              were actually paid.
+            </p>
+          )}
           {problems.length > 0 && (
             <p role="alert">
               Check:{' '}
-              {problems.filter((key) => key !== 'submission_key').join(', ') ||
-                'reload this page before saving'}
+              {problems
+                .filter((key) => key !== 'submission_key')
+                .map((key) => PROBLEM_NAMES[key] ?? key)
+                .join(', ') || 'reload this page before saving'}
               .
             </p>
           )}
           <form
             method="post"
-            action={`/business?from=${from}&to=${to}`}
+            action={payer ? `${here}&client=${payer.id}` : here}
             class="grid"
           >
             <input type="hidden" name="action" value="save" />
@@ -295,6 +331,25 @@ const calcInputs = [
                 </option>
               </select>
             </label>
+            <label class="wide">
+              Client (optional)
+              <select name="client_id">
+                <option value="">No client</option>
+                {clients
+                  .filter(
+                    ({ id, active }) =>
+                      active || String(id) === fields.client_id,
+                  )
+                  .map(({ id, name }) => (
+                    <option
+                      value={id}
+                      selected={String(id) === fields.client_id}
+                    >
+                      {name}
+                    </option>
+                  ))}
+              </select>
+            </label>
             <button>Save record</button>
           </form>
         </section>
@@ -308,6 +363,15 @@ const calcInputs = [
                     <strong>{record.label}</strong>
                     <p>
                       {record.date} · {record.status} · {record.type}
+                      {record.client && (
+                        <>
+                          {' '}
+                          ·{' '}
+                          <a href={`/clients/edit?id=${record.client_id}`}>
+                            {record.client}
+                          </a>
+                        </>
+                      )}
                     </p>
                     <p>
                       {record.type === 'mileage'
@@ -316,16 +380,20 @@ const calcInputs = [
                       · {record.minutes} minutes
                     </p>
                   </div>
-                  <form
-                    method="post"
-                    action={`/business?from=${from}&to=${to}`}
-                  >
-                    <input type="hidden" name="action" value="delete" />
-                    <input type="hidden" name="id" value={record.id} />
-                    <button aria-label={`Delete ${record.label}`}>
+                  <details>
+                    <summary aria-label={`Delete ${record.label}`}>
                       Delete
-                    </button>
-                  </form>
+                    </summary>
+                    <form method="post" action={here}>
+                      <p>Delete this record for good? It can’t be undone.</p>
+                      <input type="hidden" name="action" value="delete" />
+                      <input type="hidden" name="id" value={record.id} />
+                      <input type="hidden" name="confirm" value="yes" />
+                      <button aria-label={`Yes, delete ${record.label}`}>
+                        Yes, delete it
+                      </button>
+                    </form>
+                  </details>
                 </li>
               ))}
             </ul>
@@ -497,6 +565,17 @@ const calcInputs = [
   .records li div {
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+  .records summary {
+    min-height: 44px;
+    padding: 0.6rem 0;
+    cursor: pointer;
+  }
+  .records a {
+    display: inline-block;
+    padding: 0.35rem 0;
+    color: var(--accent);
+    text-decoration: underline;
   }
   .records p {
     margin: 0.25rem 0;
