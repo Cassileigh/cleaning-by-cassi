@@ -21,6 +21,7 @@ const privatePages = [
   '/calendar/blocks',
   '/calendar/assistant',
   '/calendar/import',
+  '/calendar/regulars',
 ];
 let clientId;
 let cleaningId;
@@ -437,6 +438,7 @@ test('a synthetic photo draft is reviewed before booking and cannot be saved twi
   await expect(page.getByLabel('Client', { exact: true })).toHaveValue(
     'Synthetic photo draft',
   );
+  await expect(page.getByLabel(/^Client profile/)).toHaveValue('');
   await page
     .locator('#cleaning > .actions')
     .getByRole('button', { name: 'See how it fits', exact: true })
@@ -528,6 +530,151 @@ test('monthly suggestions open the review form without booking anything', async 
   expect(read('SELECT COUNT(*) AS count FROM cleanings')[0].count).toBe(before);
 });
 
+test('a regular from Apple is reviewed, added and kept on their day', async ({
+  page,
+}) => {
+  const now = Date.now();
+  const start = new Date(now + 5 * 86_400_000);
+  const visits = Array.from({ length: 28 }, (_, index) => ({
+    on: new Date(start.getTime() + index * 14 * 86_400_000)
+      .toISOString()
+      .slice(0, 10),
+    time: '09:00',
+    minutes: 180,
+    title: 'Synthetic Regular',
+    place: '1 Test St, Neenah, WI',
+  }));
+  const db = open();
+  try {
+    db.exec('DELETE FROM apple_calendar');
+    db.prepare(
+      "INSERT INTO apple_calendar (id,link,visits,read_at,tried_at) VALUES (1,'https://p01-caldav.icloud.com/published/2/test',?,?,?)",
+    ).run(JSON.stringify(visits), now, now);
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, '/calendar/regulars');
+  const card = page.getByRole('form', { name: 'Add Synthetic Regular' });
+  await expect(card.getByLabel(/^Can their day/)).toHaveValue('fixed');
+  await card.getByLabel(/^Price per visit/).fill('lots');
+  await card.getByRole('button', { name: /^Add this client/ }).click();
+  await expect(page.getByRole('alert')).toContainText('dollar amount');
+  await expect(card.getByLabel(/^Price per visit/)).toHaveValue('lots');
+  await card.getByLabel(/^Price per visit/).fill('120');
+  await card.getByRole('button', { name: /^Add this client/ }).click();
+  await expect(page.getByRole('status').first()).toContainText('Added.');
+  await visit(page, '/calendar/assistant');
+  const person = page
+    .getByRole('list', { name: 'Who stays on their day' })
+    .getByRole('listitem')
+    .filter({ hasText: 'Synthetic Regular' });
+  await expect(person).toContainText('🔒 Always');
+  await person.getByRole('button', { name: /^Allow other days/ }).click();
+  await expect(person).toContainText('open to other days');
+  await person.getByRole('button', { name: /^Always keep on/ }).click();
+  await expect(person).toContainText('🔒 Always');
+  const later = open();
+  try {
+    later.exec('DELETE FROM apple_regulars');
+    later.exec('DELETE FROM apple_calendar');
+  } finally {
+    later.close();
+  }
+});
+
+test('a big phone photo is made small before it leaves the device', async ({
+  page,
+}) => {
+  await owner(page);
+  await visit(page, '/calendar/import');
+  // A noisy 4000 by 3000 picture, well over the upload limit on its own.
+  const big = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 4000;
+    canvas.height = 3000;
+    const context = canvas.getContext('2d');
+    for (let index = 0; index < 60_000; index++) {
+      context.fillStyle = `hsl(${(index * 47) % 360} 60% 60%)`;
+      context.fillRect((index * 137) % 4000, (index * 91) % 3000, 24, 24);
+    }
+    const blob = await new Promise((done) =>
+      canvas.toBlob(done, 'image/jpeg', 0.95),
+    );
+    const bytes = new Uint8Array(await blob.arrayBuffer());
+    let text = '';
+    for (let start = 0; start < bytes.length; start += 8192)
+      text += String.fromCharCode(...bytes.subarray(start, start + 8192));
+    return btoa(text);
+  });
+  const buffer = Buffer.from(big, 'base64');
+  expect(buffer.length).toBeGreaterThan(1024 * 1024);
+  await page
+    .getByLabel(/^Planner photo/)
+    .setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer });
+  await expect(page.getByText('Your photo is ready.')).toBeVisible();
+  const sent = await page.locator('#photo').evaluate((input) => ({
+    name: input.files[0].name,
+    type: input.files[0].type,
+    size: input.files[0].size,
+  }));
+  expect(sent).toMatchObject({ name: 'photo.jpg', type: 'image/jpeg' });
+  expect(sent.size).toBeLessThanOrEqual(512 * 1024);
+  await page.getByLabel(/^Planner photo/).setInputFiles({
+    name: 'broken.jpg',
+    mimeType: 'image/jpeg',
+    buffer: Buffer.from('not a picture'),
+  });
+  await expect(page.getByText(/couldn’t be opened/)).toBeVisible();
+  await expect(page.locator('#photo')).toHaveValue('');
+});
+
+test('the whole-month plan moves a client only after it is approved', async ({
+  page,
+}) => {
+  const day = (count) =>
+    new Date(Date.now() + count * 86_400_000).toISOString().slice(0, 10);
+  // Two weekly homes in the same far town, booked on different weekdays.
+  const monday = Array.from({ length: 7 }, (_, index) => day(index - 21)).find(
+    (value) => new Date(`${value}T12:00:00Z`).getUTCDay() === 1,
+  );
+  const wednesday = new Date(Date.parse(monday) + 2 * 86_400_000)
+    .toISOString()
+    .slice(0, 10);
+  const db = open();
+  try {
+    db.exec('DELETE FROM cleanings');
+    db.exec('DELETE FROM time_blocks');
+    for (const [id, name, starts] of [
+      [9001, 'Plan Home One', monday],
+      [9002, 'Plan Home Two', wednesday],
+    ]) {
+      db.prepare(
+        "INSERT INTO clients (id,name,flexibility,created_at,updated_at) VALUES (?,?,'flexible',0,0)",
+      ).run(id, name);
+      db.prepare(
+        "INSERT INTO cleanings (id,client,address,starts_on,start_time,minutes,repeats,client_id,created_at,updated_at) VALUES (?,?,'54301',?,'09:00',120,'weekly',?,0,0)",
+      ).run(id, name, starts, id);
+    }
+  } finally {
+    db.close();
+  }
+  await owner(page);
+  await visit(page, '/calendar/assistant?mpg=25&gas=3.20');
+  await expect(page.getByText(/about \$\d+\.\d\d of gas/)).toBeVisible();
+  const approve = page.getByRole('button', { name: /^Approve: Plan Home/ });
+  await expect(approve).toHaveCount(1);
+  expect(read('SELECT id FROM cleanings')).toHaveLength(2);
+  await approve.click();
+  await expect(page.getByRole('status').first()).toContainText('Saved.');
+  // Earlier visits keep their day; the new pattern is a separate record.
+  expect(read('SELECT id FROM cleanings')).toHaveLength(3);
+  expect(
+    read('SELECT id FROM cleanings WHERE repeats_until IS NOT NULL'),
+  ).toHaveLength(1);
+  await expect(page.getByRole('button', { name: /^Approve/ })).toHaveCount(0);
+});
+
 for (const width of [320, 1440])
   for (const colorScheme of ['light', 'dark']) {
     test(`private workspace fits ${width}px in ${colorScheme} with accessible real controls`, async ({
@@ -545,6 +692,7 @@ for (const width of [320, 1440])
         '/calendar/week',
         '/calendar/blocks',
         `/calendar/assistant?month=2027-03&clientId=${clientId}`,
+        '/calendar/assistant',
         '/calendar/import',
       ]) {
         await visit(page, path);
@@ -568,12 +716,7 @@ for (const width of [320, 1440])
             fullPage: true,
           });
         if (path === '/calendar/import') {
-          await expect(
-            page.getByText('The photo reader has not been enabled.', {
-              exact: false,
-            }),
-          ).toBeVisible();
-          await expect(page.locator('input[type="file"]')).toHaveCount(0);
+          await expect(page.getByLabel(/^Planner photo/)).toBeVisible();
         }
       }
     });

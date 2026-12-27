@@ -294,21 +294,23 @@ Migrations `0007_clients.sql` to `0010_planner_imports.sql` were applied to prod
 December 27, 2026, before the merge, from recovery bookmark
 `00000013-00000000-0000514e-eb29579c90033a89ed280c358eb5cae5`. They only add tables and
 columns; the resulting schema matches `migrations/` and existing rows were untouched.
-This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
+`0011_apple_regulars.sql` adds one table and must also be applied before its code deploys,
+because every calendar page reads it. This database has no `d1_migrations` history table, so `cf d1 migrations apply` would start
 again from the first file and fail on tables that exist. Run only the new file's SQL, after
 taking a bookmark, and compare the schema afterwards. Cloudflare sign-in is separate from
 GitHub. Browser tests use only the loopback preview's throwaway database.
 
-AI starts disabled. Prefer changing to a model without a separate agreement first, such as
-`@cf/google/gemma-4-26b-a4b-it` (listed for the Free plan on December 27, 2026; its request
-format differs and is untested here). To keep the current model, the owner must review/accept the
-[fixed model license](https://developers.cloudflare.com/workers-ai/models/llama-3.2-11b-vision-instruct/)
-and verify account plan/usage against the
-[Workers AI free allowance](https://developers.cloudflare.com/workers-ai/platform/pricing/).
-Do not upgrade plans, send the agreement request, enable paid-only models or silently use
-an external provider. The app reserves two photo calls per Central day, including failures;
-this cannot measure other usage or guarantee zero billing on a paid account. No autonomous
-Agents SDK is needed for extraction or deterministic schedule comparisons.
+The photo reader uses `@cf/google/gemma-4-26b-a4b-it`, which Cloudflare hosts, on the
+owner's instruction of December 27, 2026. Its [terms](https://ai.google.dev/gemma/docs/gemma_4_license)
+lead to Apache 2.0 and it asks for no agreement request, unlike the earlier Llama model.
+One synthetic page drawn in a rough hand was read correctly that day (four visits kept, a
+personal entry and an unclear one left out) for about 9 of the 10,000 free daily Neurons.
+That is one test, not an accuracy rate, and real handwriting is untested.
+[Workers AI](https://developers.cloudflare.com/workers-ai/platform/data-usage/) states it
+keeps no inputs or outputs of such requests and does not train on them. Do not upgrade plans
+or silently use an external provider. The app reserves two photo calls per Central day,
+including failures; this cannot measure other account usage. No autonomous Agents SDK is
+needed for extraction or deterministic schedule comparisons.
 
 After a normally verified activation release, use a synthetic planner photo first. Confirm
 no booking before review/save and no duplicate on retry. Never use a real client photo as

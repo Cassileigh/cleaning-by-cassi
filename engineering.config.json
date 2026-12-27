@@ -28,7 +28,8 @@
     "/calendar/blocks",
     "/calendar/week",
     "/calendar/assistant",
-    "/calendar/import"
+    "/calendar/import",
+    "/calendar/regulars"
   ],
   "browser": {
     "themeKey": null,
@@ -321,7 +322,7 @@
       "id": "52d94a06-44fb-478a-9e1a-c98e863afa1c"
     },
     "plannerAi": {
-      "enabled": false
+      "enabled": true
     }
   }
 }

@@ -144,7 +144,7 @@ export async function listVisits(
   from: string,
   to: string,
 ): Promise<Visit[]> {
-  const [apple, cleanings, skipped, completed] = await Promise.all([
+  const [apple, cleanings, skipped, completed, regulars] = await Promise.all([
     appleVisits(db, TIME_ZONE, from, to),
     db
       .prepare(
@@ -166,6 +166,16 @@ export async function listVisits(
       )
       .bind(from, to)
       .all<{ cleaning_id: number; visit_on: string }>(),
+    db
+      .prepare(
+        'SELECT title, starts_on, start_time, repeats, repeats_until FROM apple_regulars',
+      )
+      .all<
+        Pick<
+          Cleaning,
+          'starts_on' | 'start_time' | 'repeats' | 'repeats_until'
+        > & { title: string }
+      >(),
   ]);
   const gone = new Set(
     skipped.results.map((row) => `${row.cleaning_id} ${row.visit_on}`),
@@ -186,7 +196,19 @@ export async function listVisits(
   const key = (visit: { on: string; start_time: string; client: string }) =>
     `${visit.on} ${visit.start_time} ${visit.client.toLowerCase()}`;
   const kept = new Set(own.map(key));
+  // Apple's copies of a regular now kept here, only on the days that were brought in.
+  const here = new Set(
+    regulars.results.flatMap((regular) =>
+      visitDays(regular, from, to).map(
+        (on) => `${on} ${regular.start_time} ${regular.title}`,
+      ),
+    ),
+  );
   const read = apple
+    .filter(
+      ({ on, time, title }) =>
+        !here.has(`${on} ${time} ${title.trim().toLowerCase()}`),
+    )
     .map(({ on, time, minutes, title, place }) => ({
       id: 0,
       client: title || 'Apple event',
@@ -490,6 +512,39 @@ export async function knownClients(db: Database) {
     )
     .all<{ client: string }>();
   return results.map(({ client }) => client);
+}
+
+/** Moves a visit and every later one to a new day and time; earlier ones stay. */
+export function moveLaterVisits(
+  db: Database,
+  personId: number,
+  visit: Visit,
+  to: { date: string; time: string },
+  now: number,
+) {
+  if (visit.on === visit.starts_on)
+    return [
+      db
+        .prepare(
+          `UPDATE cleanings SET starts_on = ?, start_time = ?, updated_by = ?, updated_at = ?
+           WHERE id = ?`,
+        )
+        .bind(to.date, to.time, personId, now, visit.id),
+    ];
+  return [
+    db
+      .prepare(
+        `INSERT INTO cleanings (client, phone, address, notes, starts_on, start_time, minutes,
+           repeats, repeats_until, updated_by, updated_at, created_at, client_id, rate_cents)
+         SELECT client, phone, address, notes, ?, ?, minutes,
+           repeats, repeats_until, ?, ?, ?, client_id, rate_cents
+         FROM cleanings WHERE id = ?`,
+      )
+      .bind(to.date, to.time, personId, now, now, visit.id),
+    db
+      .prepare('UPDATE cleanings SET repeats_until = ? WHERE id = ?')
+      .bind(addDays(visit.on, -1), visit.id),
+  ];
 }
 
 /** Saves or removes one visit, or that visit and every later one. */

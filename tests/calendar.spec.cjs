@@ -35,6 +35,7 @@ function seed() {
     'passkeys',
     'planner',
     'apple_calendar',
+    'apple_regulars',
     'skipped_visits',
     'cleanings',
     'clients',

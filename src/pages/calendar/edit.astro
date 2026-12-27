@@ -82,6 +82,8 @@ try {
     validDay(params.get('proposedDate') ?? '')
   )
     fields.date = params.get('proposedDate')!;
+  if (Astro.request.method === 'GET' && visit)
+    later = params.get('scope') === 'later';
   if (Astro.request.method === 'GET' && params.has('draft')) {
     draftToken = params.get('draft')!;
     draftRow = params.get('row') ?? '';
@@ -102,6 +104,21 @@ try {
       minutes: String(row.minutes),
       repeats: 'none',
     };
+    // Only one exact name is matched, and the owner still reviews it.
+    const matches = (await listClients(db)).filter(
+      ({ name }) => name.trim().toLowerCase() === row.client.toLowerCase(),
+    );
+    if (matches.length === 1) {
+      const [profile] = matches;
+      clientId = String(profile.id);
+      fields = {
+        ...fields,
+        client: profile.name,
+        phone: profile.phone,
+        address: profile.address,
+        notes: profile.notes,
+      };
+    }
   }
   if (Astro.request.method === 'POST') {
     const result = await changeCalendar(db, owner.id, Astro.request);

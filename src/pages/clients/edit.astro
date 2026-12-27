@@ -265,20 +265,20 @@ const invalid = (name: keyof ClientFields) =>
             This is a planning amount, not a payment record.
           </p>
           <label for="flexibility">
-            Scheduling flexibility
+            Can their day or time change?
             <select
               id="flexibility"
               name="flexibility"
               {...invalid('flexibility')}
             >
               <option value="fixed" selected={fields.flexibility === 'fixed'}>
-                Keep the agreed day and time
+                Always the same day and time
               </option>
               <option value="day" selected={fields.flexibility === 'day'}>
-                Day can change; keep the time
+                Always the same day; the time can change
               </option>
               <option value="time" selected={fields.flexibility === 'time'}>
-                Time can change; keep the day
+                Always the same time; the day can change
               </option>
               <option
                 value="flexible"

@@ -1,4 +1,5 @@
 import { HOME_BASE } from '../consts';
+import towns from './town-places.json';
 import places from './zip-places.json';
 
 // Drive times come from ZIP code centers kept in this repository, so no client
@@ -10,8 +11,8 @@ const LONG_WAIT = 60;
 const LONG_DRIVE = 45;
 /** Driving saved that is worth suggesting a change for. */
 export const WORTH_MOVING = 10;
-const DAY_START = 8 * 60;
-const DAY_END = 18 * 60;
+export const DAY_START = 8 * 60;
+export const DAY_END = 18 * 60;
 
 export type Stop = {
   client: string;
@@ -60,21 +61,48 @@ export function zipOf(address: string) {
   return zips.filter((zip) => Object.hasOwn(table, zip)).at(-1) ?? null;
 }
 
+const townTable = towns as unknown as Record<string, readonly [number, number]>;
+/** The Wisconsin town an address names, for when it has no ZIP code. */
+export function townOf(address: string) {
+  const state = [...address.matchAll(/[\s,]+(?:WI|Wisconsin)\b/gi)].at(-1);
+  if (!state) return null;
+  const start = ` ${address
+    .slice(0, state.index)
+    .toLowerCase()
+    .replace(/[^a-z]+/g, ' ')
+    .trim()}`;
+  let found: string | null = null;
+  // The longest name wins, so "New London" isn't read as a place called London.
+  for (const town of Object.keys(townTable))
+    if (start.endsWith(` ${town}`) && town.length > (found?.length ?? 0))
+      found = town;
+  return found;
+}
+
 function position(place: string): readonly [number, number] | null {
   if (place === HOME_BASE.name) return HOME_BASE.position;
   const zip = zipOf(place);
-  return zip ? table[zip] : null;
+  if (zip) return table[zip];
+  const town = townOf(place);
+  return town ? townTable[town] : null;
 }
 
-export function driveMinutes(from: string, to: string): number | null {
+/** Estimated road miles between two ZIP code centers, never a measured route. */
+export function driveMiles(from: string, to: string): number | null {
   const [a, b] = [position(from), position(to)];
   if (!a || !b) return null;
   const [[latA, lonA], [latB, lonB]] = [a, b];
   const squeeze = Math.cos((((latA + latB) / 2) * Math.PI) / 180);
-  const miles =
+  return (
     Math.hypot(latA - latB, (lonA - lonB) * squeeze) *
     MILES_PER_DEGREE *
-    ROADS_ARE_LONGER;
+    ROADS_ARE_LONGER
+  );
+}
+
+export function driveMinutes(from: string, to: string): number | null {
+  const miles = driveMiles(from, to);
+  if (miles === null) return null;
   const driving =
     (Math.min(miles, 10) / 30 + Math.max(0, miles - 10) / 50) * 60;
   return Math.max(10, Math.ceil((driving + 4) / 5) * 5);

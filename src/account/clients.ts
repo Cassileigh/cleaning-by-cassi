@@ -88,10 +88,13 @@ export const clientFields = (client: Client): ClientFields => ({
   active: String(client.active),
 });
 const validId = (id: string) => /^\d{1,15}$/.test(id) && Number(id) > 0;
-const cents = (value: string) => {
+export const cents = (value: string) => {
   const [whole, decimal = ''] = value.split('.');
   return Number(whole || 0) * 100 + Number(decimal.padEnd(2, '0'));
 };
+/** A dollar amount, or empty while it isn't agreed yet. */
+export const validRate = (value: string) =>
+  /^(?:\d{1,7}(?:\.\d{1,2})?)?$/.test(value) && cents(value) <= 100000000;
 const RULES: Record<keyof ClientFields, StringRule> = {
   id: { validate: (value) => !value || validId(value) },
   name: { min: 1, max: 100 },
@@ -107,10 +110,7 @@ const RULES: Record<keyof ClientFields, StringRule> = {
     pattern: /^\d{2,3}$/,
     validate: (value) => Number(value) >= 30 && Number(value) <= 720,
   },
-  rate: {
-    pattern: /^(?:\d{1,7}(?:\.\d{1,2})?)?$/,
-    validate: (value) => cents(value) <= 100000000,
-  },
+  rate: { validate: (value) => validRate(value) },
   flexibility: { allowed: new Set(['fixed', 'day', 'time', 'flexible']) },
   zone: { allowed: new Set(['', 'A', 'B', 'C', 'D', 'E']) },
   active: { allowed: new Set(['0', '1']) },

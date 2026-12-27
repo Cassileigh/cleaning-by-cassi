@@ -23,11 +23,18 @@ import {
   suggestClientSchedule,
   type ScheduleOption,
 } from '../../account/scheduling-assistant';
+import {
+  changePlan,
+  loadMonthPlan,
+  LOOK_AHEAD,
+  PLAN_DAYS,
+} from '../../account/month-planner';
+import { span, toTime } from '../../account/route';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
 const bindings: AccountBindings = env;
-if (!(await currentOwner(Astro.request, bindings)))
-  return privateRedirect('/account', 303);
+const owner = await currentOwner(Astro.request, bindings);
+if (!owner) return privateRedirect('/account', 303);
 const today = localDay();
 const asked = Astro.url.searchParams.get('month') ?? '';
 const month = validDay(`${asked}-01`) ? asked : today.slice(0, 7);
@@ -39,8 +46,46 @@ let options: ScheduleOption[] = [];
 let reason = '';
 let failed = false;
 let comparedMinutes = 0;
+let whole: Awaited<ReturnType<typeof loadMonthPlan>> | null = null;
+let changed = false;
+const amount = (name: string, most: number) => {
+  const text = Astro.url.searchParams.get(name) ?? '';
+  const value = /^\d{1,3}(\.\d{1,3})?$/.test(text) ? Number(text) : 0;
+  return value > 0 && value <= most ? value : null;
+};
+const mpg = amount('mpg', 150);
+const gas = amount('gas', 20);
+const shortDay = (day: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
+const weekdayOf = (day: string) =>
+  new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    timeZone: 'UTC',
+  }).format(new Date(`${day}T12:00:00Z`));
 try {
   const db = bindings.ACCOUNTS!;
+  if (Astro.request.method === 'POST') {
+    const result = await changePlan(db, owner.id, Astro.request);
+    if (result.outcome === 'refused')
+      return new Response('This form could not be accepted.', {
+        status: result.status,
+        headers: { 'Cache-Control': 'no-store' },
+      });
+    if (result.outcome === 'done')
+      return privateRedirect(
+        `/calendar/assistant?notice=${result.notice}`,
+        303,
+      );
+    changed = true;
+    Astro.response.status = 409;
+  }
+  if (!Astro.url.searchParams.has('clientId'))
+    whole = await loadMonthPlan(db, today);
   clients = await listClients(db);
   client = clients.find(
     (item) => String(item.id) === Astro.url.searchParams.get('clientId'),
@@ -68,6 +113,17 @@ try {
   Astro.response.status = 503;
   console.error('Schedule assistant could not be opened.');
 }
+const notice =
+  {
+    saved: 'Saved. The plan below starts from your updated calendar.',
+    stays: 'Got it. This plan will never move that client to another day.',
+    opened: 'Got it. This plan may now suggest another day for that client.',
+  }[Astro.url.searchParams.get('notice') ?? ''] ?? '';
+const fuel =
+  whole && mpg && gas
+    ? ((whole.plan.now.miles - whole.plan.proposed.miles) / mpg) * gas
+    : null;
+const saved = whole ? whole.plan.now.minutes - whole.plan.proposed.minutes : 0;
 const link = (option: ScheduleOption) => {
   const params = new URLSearchParams({
     clientId: String(client!.id),
@@ -97,9 +153,7 @@ const link = (option: ScheduleOption) => {
     </nav>
     <h1>Make the month work better.</h1>
     <p>
-      Compare recurring days for one client at a time. Every occurrence in the
-      selected month must fit, including personal time and Apple events. Nothing
-      moves until you review and save it.
+      Fewer miles, fewer hours in the car. Nothing moves until you approve it.
     </p>
     {failed ? (
       <p role="alert">
@@ -107,6 +161,255 @@ const link = (option: ScheduleOption) => {
       </p>
     ) : (
       <>
+        {notice && (
+          <p class="notice" role="status">
+            {notice}
+          </p>
+        )}
+        {changed && (
+          <p class="notice" role="alert">
+            Nothing was saved, because the calendar has changed since that page
+            was opened. This is the up-to-date plan.
+          </p>
+        )}
+        {whole && (
+          <section aria-labelledby="plan-title">
+            <h2 id="plan-title">Your next four weeks</h2>
+            <p>
+              {shortDay(whole.from)} to {shortDay(whole.to)}, every client
+              together.
+            </p>
+            <dl class="totals">
+              <div>
+                <dt>Driving now</dt>
+                <dd>{span(whole.plan.now.minutes)}</dd>
+                <dd class="small">
+                  about {Math.round(whole.plan.now.miles)} miles
+                </dd>
+              </div>
+              <div>
+                <dt>With this plan</dt>
+                <dd>{span(whole.plan.proposed.minutes)}</dd>
+                <dd class="small">
+                  about {Math.round(whole.plan.proposed.miles)} miles
+                </dd>
+              </div>
+              <div class="win">
+                <dt>You’d save</dt>
+                <dd>{saved ? span(saved) : 'Nothing yet'}</dd>
+                <dd class="small">
+                  {fuel === null
+                    ? 'every four weeks'
+                    : `and about $${fuel.toFixed(2)} of gas`}
+                </dd>
+              </div>
+            </dl>
+            {whole.plan.unknownDays > 0 && (
+              <p class="hint">
+                {whole.plan.unknownDays} day
+                {whole.plan.unknownDays === 1 ? ' is' : 's are'} left out of
+                these totals because an address has no ZIP code or town. Add it
+                to include them.
+              </p>
+            )}
+            {whole.plan.steps.length ? (
+              <>
+                <h3 id="steps-title">Changes worth asking about</h3>
+                <p>Check with the client first, then approve.</p>
+                <ol class="steps" aria-labelledby="steps-title">
+                  {whole.plan.steps.map((step) => (
+                    <li>
+                      {step.moves.length > 1 && (
+                        <p class="tag">These two trade places</p>
+                      )}
+                      {step.moves.map((move) => (
+                        <div class="move">
+                          <h4>
+                            <a href={`/clients/edit?id=${move.clientId}`}>
+                              {move.client}
+                            </a>
+                          </h4>
+                          <p>
+                            <span class="old">
+                              {weekdayOf(move.on)}s at {clock(move.time)}
+                            </span>{' '}
+                            <span aria-hidden="true">→</span>
+                            <span class="sr-only">moves to</span>{' '}
+                            <strong>
+                              {weekdayOf(move.toDate)}s at {clock(move.toTime)}
+                            </strong>
+                          </p>
+                          <p class="small">Starts {shortDay(move.toDate)}</p>
+                          {weekdayOf(move.on) !== weekdayOf(move.toDate) && (
+                            <form method="post" action="/calendar/assistant">
+                              <input
+                                type="hidden"
+                                name="clientId"
+                                value={move.clientId}
+                              />
+                              <button class="quiet" name="day" value="stays">
+                                Always keep on {weekdayOf(move.on)}s
+                                <span class="sr-only">: {move.client}</span>
+                              </button>
+                            </form>
+                          )}
+                        </div>
+                      ))}
+                      <p class="saved">
+                        Saves about {span(step.savesMinutes)} every four weeks
+                      </p>
+                      {!step.ready ? (
+                        <p class="small">
+                          Works once an earlier change is approved.
+                        </p>
+                      ) : step.clashes.length ? (
+                        <p class="small">
+                          Clashes later on{' '}
+                          {step.clashes.slice(0, 3).map(shortDay).join(', ')}
+                          {step.clashes.length > 3 && ' and more'}. Sort{' '}
+                          {step.clashes.length === 1
+                            ? 'that day'
+                            : 'those days'}{' '}
+                          out first.
+                        </p>
+                      ) : (
+                        <form method="post" action="/calendar/assistant">
+                          <input type="hidden" name="step" value={step.key} />
+                          <button
+                            aria-label={`Approve: ${step.moves.map(({ client }) => client).join(' and ')}`}
+                          >
+                            {step.moves.length > 1
+                              ? 'Approve both'
+                              : 'Approve this change'}
+                          </button>
+                        </form>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+                <details>
+                  <summary>Compare the days that change</summary>
+                  <div class="compare">
+                    {whole.plan.days.map(({ date, before, after }) => (
+                      <article>
+                        <h4>{shortDay(date)}</h4>
+                        {(
+                          [
+                            ['Now', before],
+                            ['Plan', after],
+                          ] as const
+                        ).map(([label, stops]) => (
+                          <div>
+                            <strong>{label}</strong>
+                            {stops.length ? (
+                              <ul>
+                                {stops.map((stop) => (
+                                  <li>
+                                    {clock(toTime(stop.start))} {stop.client}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : (
+                              <p>Free day</p>
+                            )}
+                          </div>
+                        ))}
+                      </article>
+                    ))}
+                  </div>
+                </details>
+              </>
+            ) : (
+              <p role="status">
+                {whole.plan.now.minutes
+                  ? `No change saves at least 20 minutes of driving. Your next ${PLAN_DAYS / 7} weeks already work well.`
+                  : 'Once your regular clients are on this calendar, this page will look for less driving.'}
+              </p>
+            )}
+            {whole.plan.people.length > 0 && (
+              <>
+                <h3 id="days-title">Who stays on their day</h3>
+                <p>
+                  A client marked “always” is never moved to another day here.
+                  You can change your mind any time.
+                </p>
+                <ul class="people" aria-labelledby="days-title">
+                  {whole.plan.people.map((person) => (
+                    <li>
+                      <div>
+                        <a href={`/clients/edit?id=${person.clientId}`}>
+                          {person.client}
+                        </a>
+                        <p>
+                          {person.dayStays
+                            ? `🔒 Always ${weekdayOf(person.on)}s`
+                            : `${weekdayOf(person.on)}s, open to other days`}
+                        </p>
+                      </div>
+                      <form method="post" action="/calendar/assistant">
+                        <input
+                          type="hidden"
+                          name="clientId"
+                          value={person.clientId}
+                        />
+                        <button
+                          class="quiet"
+                          name="day"
+                          value={person.dayStays ? 'opened' : 'stays'}
+                        >
+                          {person.dayStays
+                            ? 'Allow other days'
+                            : `Always keep on ${weekdayOf(person.on)}s`}
+                          <span class="sr-only">: {person.client}</span>
+                        </button>
+                      </form>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+            {whole.plan.kept.length > 0 && (
+              <details>
+                <summary>
+                  {whole.plan.kept.length} repeating booking
+                  {whole.plan.kept.length === 1 ? '' : 's'} left as{' '}
+                  {whole.plan.kept.length === 1 ? 'it is' : 'they are'}
+                </summary>
+                <ul>
+                  {whole.plan.kept.map(({ client: name, reason: why }) => (
+                    <li>
+                      <strong>{name}:</strong> {why}
+                    </li>
+                  ))}
+                </ul>
+              </details>
+            )}
+            <form method="get" class="fuel">
+              <label>
+                Miles per gallon
+                <input
+                  name="mpg"
+                  inputmode="decimal"
+                  pattern="\d{1,3}(\.\d{1,3})?"
+                  value={mpg ?? ''}
+                  required
+                />
+              </label>
+              <label>
+                Gas price ($ a gallon)
+                <input
+                  name="gas"
+                  inputmode="decimal"
+                  pattern="\d{1,3}(\.\d{1,3})?"
+                  value={gas ?? ''}
+                  required
+                />
+              </label>
+              <button>Estimate gas saved</button>
+            </form>
+          </section>
+        )}
+        <h2>Look at one client</h2>
         <form method="get">
           <label>
             Client
@@ -184,11 +487,12 @@ const link = (option: ScheduleOption) => {
           </section>
         )}
         <p class="hint">
-          This compares a bounded set of days and times, not every possible
-          monthly schedule. Street addresses stay on this site; drives use ZIP
-          estimates. Work hours are 8 AM–6 PM. New bookings check another 90
-          days before saving. Existing appointments remain unchanged until you
-          choose the scope and save.
+          Drives are estimates from ZIP codes and towns, not real routes, and
+          addresses stay on this site. Plans use weekdays from 8 AM to 6 PM,
+          respect each client’s flexibility, and work around personal time and
+          Apple events. Changes are also checked for clashes over the next{' '}
+          {LOOK_AHEAD} days. A better plan could still exist.{' '}
+          <a href="/calendar/assistant">See the whole plan</a>
         </p>
       </>
     )}
@@ -268,6 +572,131 @@ const link = (option: ScheduleOption) => {
     font-weight: 700;
     color: var(--accent);
   }
+  .totals {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 1.5rem 0;
+  }
+  .totals div,
+  .steps > li {
+    padding: 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 22px;
+    background: var(--surface-soft);
+  }
+  .totals .win {
+    background: var(--brand-gradient-soft);
+  }
+  .totals dt {
+    color: var(--muted);
+    font-size: 0.85rem;
+  }
+  .totals dd {
+    margin: 0.3rem 0 0;
+    font-size: 1.35rem;
+    font-weight: 700;
+  }
+  .totals .small,
+  .small {
+    color: var(--muted);
+    font-size: 0.85rem;
+    font-weight: 400;
+  }
+  .steps {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+    padding: 0;
+    list-style: none;
+  }
+  .steps > li {
+    display: flex;
+    flex-direction: column;
+    overflow-wrap: anywhere;
+  }
+  .steps form {
+    display: block;
+    margin: auto 0 0;
+  }
+  .people {
+    display: grid;
+    gap: 0.75rem;
+    padding: 0;
+    list-style: none;
+  }
+  .people li {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1.25rem;
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    overflow-wrap: anywhere;
+  }
+  .people p,
+  .people form {
+    margin: 0;
+  }
+  .people form {
+    display: block;
+  }
+  button.quiet {
+    border: 1px solid var(--accent);
+    background: transparent;
+    color: var(--accent);
+  }
+  .steps p {
+    margin: 0.35rem 0;
+  }
+  h4 {
+    font-size: 1.15rem;
+    margin: 0;
+  }
+  .move + .move {
+    border-top: 1px solid var(--border);
+    margin-top: 0.75rem;
+    padding-top: 0.75rem;
+  }
+  .old {
+    color: var(--muted);
+  }
+  .tag {
+    color: var(--accent);
+    font-size: 0.85rem;
+    font-weight: 700;
+  }
+  summary {
+    min-height: 44px;
+    padding: 0.6rem 0;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .compare {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 1rem;
+  }
+  .compare article {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.5rem 1rem;
+  }
+  .compare h4 {
+    grid-column: 1 / -1;
+  }
+  .compare ul {
+    margin: 0.3rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .notice {
+    padding: 1rem 1.25rem;
+    border-radius: 18px;
+    background: var(--brand-gradient-soft);
+  }
   .hint {
     font-size: 0.85rem;
     color: var(--muted);
@@ -279,8 +708,11 @@ const link = (option: ScheduleOption) => {
     outline-offset: 3px;
   }
   @media (max-width: 760px) {
-    .options {
-      grid-template-columns: 1fr;
+    .options,
+    .totals,
+    .steps,
+    .compare {
+      grid-template-columns: minmax(0, 1fr);
     }
     form {
       display: grid;

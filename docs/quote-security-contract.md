@@ -124,6 +124,21 @@ way, and limits time and size. Only time, title and place are kept; notes and gu
 dropped. The copy is read again when an owner opens the calendar and it is 15 minutes
 old. A failed read keeps the last good copy and says so. Nothing is written to Apple.
 
+`/calendar/regulars` offers repeating Apple events (three or more coming visits at one time,
+at most one in five off the pattern) for review. Adding one is a same-origin owner POST that
+names the exact pattern; it is found again first, then the client, booking, missing dates and
+an `apple_regulars` row are saved in one batch. That row hides only Apple copies with the same
+title, time and pattern dates, so anything else in Apple still shows. "Use Apple again"
+removes the client's coming visits here and keeps past ones. Nothing is written to Apple.
+
+A client's `flexibility` is `fixed` (same day and time), `day` (same weekday), `time` (same
+time) or `flexible`. New regulars start `fixed`. No suggestion moves a `fixed` or `day` client
+to another weekday; an owner can still edit a booking by hand.
+
+An address with no known ZIP code uses its town's center from `src/account/town-places.json`
+(2025 U.S. Census place and county subdivision Gazetteers, same radius), only when the town
+is followed by Wisconsin or WI. Town names shared by several places are left out.
+
 `tests/calendar.test.mjs` and `tests/route.test.mjs` cover the rules. `tests/calendar.spec.cjs` signs in to the
 local preview's own throwaway database, never a real one.
 
@@ -158,6 +173,16 @@ occurrence count; unknown travel cannot claim savings. It writes nothing. The bo
 form re-reads current data and asks for one-visit or future-series scope before saving.
 This is a one-client heuristic, not a global optimizer; the 90-day fit horizon is visible.
 
+`month-planner.ts` plans all repeating visits over four whole weeks, starting on a Monday at
+least three days away. It leaves alone fixed, unlinked and Apple visits, runs with a
+cancelled visit (moving one would bring that visit back), and days with an unknown ZIP. Each
+client appears in at most one change. A step moves one run or trades two, uses the booking
+form's overlap, drive-time, working-hour and time-off rules, and is checked for 90 more days.
+Work is capped by a check counter, not a clock. Approving is a same-origin owner POST naming
+a step; the plan is worked out again and only an identical, currently possible step is saved,
+in one D1 batch. Visits before the change keep their day, details and rate. Gas cost appears
+only from figures the owner enters, and those are not stored.
+
 `business-records.ts` keeps explicit planned/actual income, expense and mileage entries
 with integer cents/tenths of miles. Random keys deduplicate identical retries and reject
 changed payloads reusing a key. Planned and actual totals stay separate. The private POST
@@ -176,8 +201,12 @@ Every row needs individual review/save. Photos are not stored; expired rows are 
 removed on the next successful import. Model output and photos are never logged.
 
 The shared Worker optionally declares `PLANNER_AI` and text `AI_ENABLED` from boolean
-`worker.plannerAi.enabled`. False keeps it inactive. Activation requires account/usage
-verification and owner model-license acceptance. The two-call cap is not an account-wide
+`worker.plannerAi.enabled`. False keeps it inactive; it is now on. Only one complete text
+answer is accepted; tool calls, cut-off answers and other shapes are refused.
+`public/photo-engine.js` redraws the chosen photo on the device, which brings it under the
+upload limit and drops its location; the server still checks type and size itself. A draft
+name matching exactly one active profile prefills that profile for the owner to review.
+The two-call cap is not an account-wide
 free-usage guarantee. No Google routing, separate agent service or paid AI SDK is provisioned.
 
 Private redirects explicitly retain no-store headers. Astro/Vite local previews disable

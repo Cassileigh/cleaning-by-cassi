@@ -894,7 +894,11 @@
     "src/account/route.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only travel rules over committed ZIP centers; no request leaves the site.",
-      "engines": ["zip-places.json"]
+      "engines": ["zip-places.json", "town-places.json"]
+    },
+    "src/account/town-places.json": {
+      "kind": "site-config",
+      "reason": "Town centers near the service area from the public-domain 2025 U.S. Census place and county subdivision Gazetteers."
     },
     "src/account/zip-places.json": {
       "kind": "site-config",
@@ -912,6 +916,11 @@
       "kind": "shared",
       "reason": "Byte-identical tests for the published calendar reader."
     },
+    "src/account/apple-regulars.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only review of repeating Apple events before they become this calendar's own clients.",
+      "engines": ["visitDays", "appleVisits", "parseFormRequest"]
+    },
     "src/account/apple.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only storage for the owners' published Apple calendar; requests and parsing use the shared reader.",
@@ -924,6 +933,10 @@
     "src/passkey-engine.ts": {
       "kind": "shared",
       "reason": "Byte-identical passkey options and checks; callers own challenges, cookies and records."
+    },
+    "public/photo-engine.js": {
+      "kind": "shared",
+      "reason": "Byte-identical photo preparation: shrinks a chosen photo on the device and drops its location before upload."
     },
     "public/passkey-engine.js": {
       "kind": "shared",
@@ -1007,6 +1020,11 @@
       "reason": "Cleaning-only private financial and mileage records; shared validation and bounded forms.",
       "engines": ["parseFormRequest", "validateFields"]
     },
+    "src/account/month-planner.ts": {
+      "kind": "adapter",
+      "reason": "Cleaning-only whole-calendar driving plan using the existing calendar, route and time-off rules.",
+      "engines": ["visitDays", "planDay", "parseFormRequest"]
+    },
     "src/account/scheduling-assistant.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only recurring schedule comparisons using the existing calendar and route rules.",
@@ -1050,6 +1068,10 @@
       "kind": "site-template",
       "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
     },
+    "src/pages/calendar/regulars.astro": {
+      "kind": "site-template",
+      "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
+    },
     "src/pages/calendar/import.astro": {
       "kind": "site-template",
       "reason": "Cleaning-only private owner page; server-rendered composition with no independent browser behavior."
@@ -1059,6 +1081,14 @@
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },
     "tests/business-records.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/apple-regulars.test.mjs": {
+      "kind": "site-test",
+      "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
+    },
+    "tests/month-planner.test.mjs": {
       "kind": "site-test",
       "reason": "Independent Cleaning business workflow acceptance using synthetic records and local-only database fixtures."
     },

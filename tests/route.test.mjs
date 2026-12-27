@@ -19,6 +19,27 @@ test('ZIP codes are read from ordinary addresses', () => {
   assert.equal(route.zipOf('154952'), null);
 });
 
+test('a town stands in when there is no ZIP code', () => {
+  assert.equal(
+    route.townOf('1 Test St, Menasha, WI, United States'),
+    'menasha',
+  );
+  assert.equal(
+    route.townOf('12 Appleton Rd Fond du Lac Wisconsin'),
+    'fond du lac',
+  );
+  assert.equal(route.townOf('1 Test St, New London, WI'), 'new london');
+  assert.equal(route.townOf('1 Appleton Rd'), null);
+  assert.equal(route.townOf('1 Test St, Nowhere, WI'), null);
+  const drive = route.driveMinutes('1 Test St, Neenah, WI', '54301');
+  assert.ok(Math.abs(drive - route.driveMinutes('54956', '54301')) <= 10);
+  // A known ZIP code is closer than the middle of a town, so it wins.
+  assert.equal(
+    route.driveMinutes('1 Test St, Neenah, WI 54301', '54301'),
+    route.driveMinutes('54301', '54301'),
+  );
+});
+
 test('drive estimates are symmetric, rounded and believable', () => {
   assert.equal(route.driveMinutes('54952', '54952'), 10);
   assert.equal(route.driveMinutes('54952', 'nowhere'), null);
