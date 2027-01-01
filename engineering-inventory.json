@@ -949,6 +949,15 @@
       "kind": "shared",
       "reason": "Byte-identical tests for the published calendar reader."
     },
+    "src/account/apple-clients.ts": {
+      "kind": "adapter",
+      "reason": "Owner review of Apple visits against the private client directory.",
+      "engines": ["appleVisits", "listClients", "listKept"]
+    },
+    "src/components/AppleVisit.astro": {
+      "kind": "site-template",
+      "reason": "Read-only cleaning details and links to review a client profile."
+    },
     "src/account/apple-regulars.ts": {
       "kind": "adapter",
       "reason": "Cleaning-only review of repeating Apple events before they become this calendar's own clients.",

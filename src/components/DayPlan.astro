@@ -2,11 +2,15 @@
 import type { DayPlan } from '../account/route';
 import { span, toTime } from '../account/route';
 import { clock } from '../account/calendar';
+import AppleVisit from './AppleVisit.astro';
+import type { AppleReview } from '../account/apple-clients';
 
 interface Props {
   plan: DayPlan;
+  apple?: AppleReview[];
 }
-const { plan } = Astro.props;
+const { plan, apple = [] } = Astro.props;
+const byEvent = new Map(apple.map((item) => [item.event, item]));
 const { stops, legs } = plan;
 const labels = {
   overlap: 'These two overlap',
@@ -42,6 +46,7 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
   <ol>
     {stops.map((stop, index) => {
       const next = legs[index];
+      const item = stop.appleEvent && byEvent.get(stop.appleEvent);
       const idle = next ? next.gap - (next.drive ?? 0) : 0;
       return (
         <li>
@@ -63,7 +68,15 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
               </span>
             </div>
             {stop.planned && <em>This visit</em>}
-            {stop.apple && <em>Apple</em>}
+            {stop.apple && <em>Apple · read only</em>}
+            {item && (
+              <aside
+                class="apple"
+                aria-label={`Apple Calendar · ${stop.client}`}
+              >
+                <AppleVisit review={item} />
+              </aside>
+            )}
           </div>
           {next && (
             <div class:list={['road', next.problem]}>
@@ -138,12 +151,22 @@ const at = (minutes: number) => clock(toTime(minutes % 1440));
   }
   .stop {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     gap: 0.9rem;
     padding: 0.8rem 1rem;
     border: 1px solid var(--border);
     border-radius: 18px;
     background: var(--surface-soft);
+  }
+  .stop .apple {
+    flex-basis: 100%;
+    min-width: 0;
+    border-top: 1px solid var(--border);
+    padding-top: 0.5rem;
+  }
+  .stop em {
+    max-width: 6rem;
   }
   .stop.planned {
     border: 2px dashed var(--accent);

@@ -7,6 +7,7 @@ import {
 } from '../form-schema';
 import { HOME_BASE } from '../consts';
 import { appleVisits } from './apple';
+import type { FeedEvent } from '../calendar-feed';
 import {
   openSlots,
   planDay,
@@ -70,6 +71,7 @@ export type Cleaning = {
 export type Visit = Cleaning & {
   on: string;
   apple?: boolean;
+  appleEvent?: FeedEvent;
   completed?: boolean;
 };
 export type Fields = Record<
@@ -152,9 +154,12 @@ export async function listVisits(
   db: Database,
   from: string,
   to: string,
+  feed?: FeedEvent[],
 ): Promise<Visit[]> {
   const [apple, cleanings, skipped, completed, regulars] = await Promise.all([
-    appleVisits(db, TIME_ZONE, from, to),
+    feed
+      ? feed.filter((event) => event.on >= from && event.on <= to)
+      : appleVisits(db, TIME_ZONE, from, to),
     db
       .prepare(
         `SELECT ${COLUMNS} FROM cleanings WHERE starts_on <= ?2
@@ -218,19 +223,20 @@ export async function listVisits(
       ({ on, time, title }) =>
         !here.has(`${on} ${time} ${title.trim().toLowerCase()}`),
     )
-    .map(({ on, time, minutes, title, place }) => ({
+    .map((event) => ({
       id: 0,
-      client: title || 'Apple event',
+      client: event.title || 'Apple event',
       phone: '',
-      address: place,
+      address: event.place,
       notes: '',
-      starts_on: on,
-      start_time: time,
-      minutes,
+      starts_on: event.on,
+      start_time: event.time,
+      minutes: event.minutes,
       repeats: 'none',
       repeats_until: null,
-      on,
+      on: event.on,
       apple: true,
+      appleEvent: event,
     }))
     .filter((visit) => !kept.has(key(visit)));
   return [...own, ...read].sort((a, b) =>
@@ -356,6 +362,7 @@ export const asStop = (visit: Visit): Stop => ({
   start: toMinutes(visit.start_time),
   minutes: visit.minutes,
   apple: visit.apple,
+  appleEvent: visit.appleEvent,
   href: visit.apple
     ? undefined
     : `/calendar/edit?id=${visit.id}&on=${visit.on}`,

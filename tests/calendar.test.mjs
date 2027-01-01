@@ -346,6 +346,29 @@ test('home is kept as a known ZIP code only, and counts toward suggestions', asy
   assert.equal(await app.homeZip(db), 'Stone Toad, Menasha');
 });
 
+test('Apple amounts require clear dollar values and reject ambiguous or invalid notes', () => {
+  for (const [text, expected] of [
+    ['Paid $120', 12000],
+    ['Payment: $120.50', 12050],
+    ['$1,250.03', 125003],
+    ['Payment: 120', undefined],
+    ['120', undefined],
+    ['Price: $1000001', undefined],
+    ['Rate $85.00\nPaid $85', 8500],
+    ['$0', 0],
+    ['3/15 at 12:30, 555-0100', undefined],
+    ['Call 12345', undefined],
+    ['-$50', undefined],
+    ['$25.999', undefined],
+    ['$1,00', undefined],
+    ['$100 - $120', undefined],
+    ['$80 plus $15', undefined],
+    ['Price: 1000001', undefined],
+    ['$20/hr', undefined],
+  ])
+    assert.equal(apple.appleAmount(text), expected, text);
+});
+
 test('Apple visits join the day, survive a bad read, and are never shown twice', async () => {
   const { db, add, list, send } = calendar();
   const link = 'webcal://p52-caldav.icloud.com/published/2/secret';
@@ -355,7 +378,10 @@ test('Apple visits join the day, survive a bad read, and are never shown twice',
     `BEGIN:VCALENDAR\r\n${events.join('')}END:VCALENDAR`;
   let asked = 0;
   let body = feed(
-    event(1, 'Phone Home', '20270105T130000'),
+    event(1, 'Phone Home', '20270105T130000').replace(
+      'END:VEVENT',
+      'DESCRIPTION:personal words\\nPaid $132.50\r\nEND:VEVENT',
+    ),
     event(2, 'test home', '20270105T090000'),
   );
   app.state.feed = () => {
@@ -380,6 +406,19 @@ test('Apple visits join the day, survive a bad read, and are never shown twice',
   assert.equal(await change({ link: 'https://example.com/a' }), 'link');
   assert.equal(asked, 0);
   assert.equal(await change({ link }), 'connected');
+  const copy = db.sqlite
+    .prepare('SELECT visits FROM apple_calendar')
+    .get().visits;
+  assert.doesNotMatch(copy, /personal words|Paid/);
+  assert.equal(
+    JSON.parse(copy).find((event) => event.title === 'Phone Home').amountCents,
+    13250,
+  );
+  const day = await app.listVisits(db, '2027-01-05', '2027-01-05');
+  assert.equal(
+    app.asStop(day.find((visit) => visit.apple)).appleEvent.amountCents,
+    13250,
+  );
   assert.deepEqual(await list(), [
     '2027-01-05 09:00 Test Home',
     '2027-01-05 13:00 Phone Home',

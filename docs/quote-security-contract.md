@@ -138,9 +138,25 @@ sent to a map service; Directions opens Apple Maps only when someone taps it.
 like a password for that calendar: it stays in `apple_calendar`, is never shown again,
 logged or sent anywhere but Apple. The shared `src/calendar-feed.ts` requests only
 `pNN-caldav.icloud.com/published/…` addresses over HTTPS, checks every redirect the same
-way, and limits time and size. Only time, title and place are kept; notes and guests are
-dropped. The copy is read again when an owner opens the calendar and it is 15 minutes
+way, and limits time and size. The copy keeps the date, time, length, title, location and
+an optional amount in cents. Cleaning supplies a function that recognizes dollar amounts
+such as `$120` and `$120.50` in event notes. Missing, malformed or conflicting amounts
+need review in Apple Calendar. Notes, alarms and guest details are never saved.
+The copy is read again when an owner opens the calendar and it is 15 minutes
 old. A failed read keeps the last good copy and says so. Nothing is written to Apple.
+
+The dashboard and Clients group upcoming Apple visits by title and flag missing
+profiles and amounts. The day plan and profile show Apple's read-only details alongside
+any different saved address or price. Explicit regular links take priority. Otherwise
+the title matches a name ignoring case and whitespace. A unique address can distinguish
+same-name profiles. Archived and ambiguous matches go to review.
+
+“Add as client” opens a review form with the date and an opaque digest of the selected
+event in its URL. It checks the current copy on GET and POST and refuses a changed
+event or a new match. Saving a profile needs the usual owner and origin checks and
+guards against simultaneous duplicate inserts. The amount suggests a rate only.
+Saving neither adds a booking nor marks a payment received. Repeating visits with
+different amounts leave the suggested price blank for review.
 
 `/calendar/regulars` offers repeating Apple events (three or more coming visits at one time,
 at most one in five off the pattern) for review. Adding one is a same-origin owner POST that

@@ -29,6 +29,13 @@ import {
 
 import { clientMoney } from '../../account/business-records';
 import {
+  fieldsFromApple,
+  reviewApple,
+  reviewForAdd,
+  type AppleReview,
+} from '../../account/apple-clients';
+import AppleVisit from '../../components/AppleVisit.astro';
+import {
   findQuoteRequest,
   linkQuoteRequest,
   profileFrom,
@@ -60,9 +67,24 @@ const starts = validDay(params.get('starts') ?? '')
   : '';
 // The quote request this new profile is being made from.
 let quote: QuoteRequest | null = null;
+let apple: AppleReview | null = null;
+let appleHistory: AppleReview[] = [];
+let changed = false;
 try {
   const id = params.get('id');
-  if (id === null && params.has('quote')) {
+  if (params.has('apple')) {
+    if (id !== null || params.has('quote') || params.has('starts'))
+      return privateRedirect('/clients', 303);
+    apple = await reviewForAdd(
+      bindings.ACCOUNTS!,
+      params.get('apple')!,
+      params.get('event') ?? '',
+    );
+    if (!apple || apple.matches.length) {
+      changed = true;
+      Astro.response.status = 409;
+    } else fields = fieldsFromApple(apple.event);
+  } else if (id === null && params.has('quote')) {
     quote = await findQuoteRequest(bindings.ACCOUNTS!, params.get('quote'));
     if (quote) fields = profileFrom(quote);
   }
@@ -87,11 +109,12 @@ try {
       Astro.response.status = 404;
     }
   }
-  if (Astro.request.method === 'POST' && !missing) {
+  if (Astro.request.method === 'POST' && !missing && !changed) {
     const result = await changeClient(
       bindings.ACCOUNTS!,
       owner.id,
       Astro.request,
+      apple?.event.title.trim(),
     );
     if (result.outcome === 'done' && quote)
       // The profile is saved; a failed link must not invite saving it twice.
@@ -116,11 +139,24 @@ try {
   if (client) {
     money = await clientMoney(bindings.ACCOUNTS!, client.id);
     const today = localDay();
+    const reviews = await reviewApple(
+      bindings.ACCOUNTS!,
+      addDays(today, -365),
+      addDays(today, 400),
+    );
+    const matched = reviews.filter(
+      (item) => item.matches.length === 1 && item.matches[0].id === client!.id,
+    );
+    appleHistory = [
+      ...matched.filter((item) => item.event.on >= today),
+      ...matched.filter((item) => item.event.on < today).reverse(),
+    ];
     history = (
       await listVisits(
         bindings.ACCOUNTS!,
         addDays(today, -365),
         addDays(today, 90),
+        reviews.map((item) => item.event),
       )
     ).filter((visit) => visit.client_id === client!.id);
     cancelled = (
@@ -183,7 +219,19 @@ const invalid = (name: keyof ClientFields) =>
         This profile can’t be opened or saved right now. Please try again soon.
       </p>
     )}
-    {!failed && !missing && (
+    {changed && (
+      <div class="notice" role="alert">
+        <p>
+          This Apple visit changed or a matching profile already exists. No new
+          client was added.
+        </p>
+        {apple?.matches.map((profile) => (
+          <a href={`/clients/edit?id=${profile.id}`}>View {profile.name}</a>
+        ))}
+        <a href="/clients#apple-review">Review Apple visits</a>
+      </div>
+    )}
+    {!failed && !missing && !changed && (
       <>
         {Astro.request.method === 'GET' &&
           Astro.url.searchParams.get('saved') === '1' && (
@@ -208,6 +256,39 @@ const invalid = (name: keyof ClientFields) =>
               ))}
             </ul>
           </div>
+        )}
+        {apple && (
+          <section class="starting" aria-labelledby="from-apple">
+            <h2 id="from-apple">From Apple Calendar · read only</h2>
+            <AppleVisit review={apple} mode="profile" />
+            <p>
+              Check the suggested details below. Saving adds a profile only. To
+              change the event or the client’s name, update Apple Calendar.
+            </p>
+            {apple.event.minutes < 30 && (
+              <p>The minimum planning time here is 30 minutes.</p>
+            )}
+          </section>
+        )}
+        {appleHistory.length > 0 && (
+          <section class="starting" aria-labelledby="history-apple">
+            <h2 id="history-apple">Apple Calendar · read only</h2>
+            <AppleVisit review={appleHistory[0]} mode="profile" />
+            {appleHistory.length > 1 && (
+              <details>
+                <summary>
+                  Other Apple visits ({appleHistory.length - 1})
+                </summary>
+                {appleHistory.slice(1).map((item) => (
+                  <AppleVisit review={item} mode="profile" />
+                ))}
+              </details>
+            )}
+            <p>
+              Change the event in Apple Calendar. The amounts here don’t record
+              money received.
+            </p>
+          </section>
         )}
         <form method="post" action={here}>
           <input type="hidden" name="id" value={fields.id} />
@@ -235,6 +316,7 @@ const invalid = (name: keyof ClientFields) =>
                 type={type}
                 maxlength={max}
                 value={fields[name]}
+                readonly={!!apple && name === 'name'}
                 required={name === 'name'}
                 autocomplete="off"
                 {...invalid(name)}

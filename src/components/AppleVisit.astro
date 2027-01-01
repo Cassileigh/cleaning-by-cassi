@@ -1,0 +1,139 @@
+---
+import { appleRef, type AppleReview } from '../account/apple-clients';
+import { clock, longDay } from '../account/calendar';
+import type { FeedEvent } from '../calendar-feed';
+
+interface Props {
+  review: AppleReview;
+  mode?: 'day' | 'profile' | 'review';
+  missing?: FeedEvent[];
+}
+const {
+  review: { event, matches },
+  mode = 'day',
+  missing = [],
+} = Astro.props;
+const profile = matches.length === 1 ? matches[0] : null;
+const amount = event.amountCents;
+const add =
+  mode !== 'profile' && !matches.length && event.title.trim()
+    ? `/clients/edit?apple=${event.on}&event=${await appleRef(event)}`
+    : '';
+const dollars = (value: number) =>
+  (value / 100).toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+const when = (visit: FeedEvent) =>
+  `${longDay(visit.on)} · ${clock(visit.time)}`;
+---
+
+<div class="apple-detail">
+  {mode !== 'day' && (
+    <p>
+      <strong>{event.title || 'Untitled event'}</strong>
+      <br />
+      <a href={`/calendar/day?on=${event.on}`}>{when(event)}</a> ·{' '}
+      {event.minutes} min
+    </p>
+  )}
+  {event.place && <p>{event.place}</p>}
+  {amount !== undefined && (
+    <p>
+      Apple amount <strong>{dollars(amount)}</strong>
+    </p>
+  )}
+  {profile && amount !== undefined && profile.rate_cents !== amount && (
+    <p>
+      The website rate is {dollars(profile.rate_cents)}. Check which amount
+      applies to this visit.
+    </p>
+  )}
+  {profile && event.place && event.place !== profile.address && (
+    <p>
+      {profile.address
+        ? `Website address: ${profile.address}`
+        : 'The website has no saved address.'}
+    </p>
+  )}
+  {(amount === undefined || missing.length > 0) && (
+    <p class="reminder">
+      Update the payment amount in Apple Calendar. Put one amount, like $120, in
+      the event notes.
+    </p>
+  )}
+  {(missing.length > 1 || (missing.length === 1 && missing[0] !== event)) && (
+    <details>
+      <summary>
+        {missing.length === 1
+          ? 'Visit to update'
+          : `${missing.length} visits to update`}
+      </summary>
+      {missing.map((visit) => (
+        <a href={`/calendar/day?on=${visit.on}`}>{when(visit)}</a>
+      ))}
+    </details>
+  )}
+  {!event.title.trim() && (
+    <p>Add the client’s name to the event title in Apple Calendar.</p>
+  )}
+  {mode !== 'profile' && (
+    <>
+      {add && (
+        <>
+          <p>No matching client on the website.</p>
+          <a class="add-client" href={add}>
+            Add as client<span class="sr-only"> — {event.title}</span>
+          </a>
+        </>
+      )}
+      {matches.length > 1 && (
+        <p>
+          Several profiles use this name. Check the address before choosing one.
+        </p>
+      )}
+      {matches.map((client) => (
+        <a href={`/clients/edit?id=${client.id}`}>
+          {client.active ? 'View client' : 'Review archived client'} ·{' '}
+          {client.name}
+          {matches.length > 1 &&
+            ` · ${client.address || `Profile ${client.id}`}`}
+        </a>
+      ))}
+    </>
+  )}
+</div>
+<style>
+  .apple-detail {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    color: var(--ink);
+  }
+  p {
+    margin: 0.35rem 0;
+  }
+  .reminder {
+    font-weight: 600;
+  }
+  a,
+  summary {
+    display: block;
+    width: fit-content;
+    max-width: 100%;
+    min-height: 44px;
+    align-content: center;
+    color: var(--accent);
+    cursor: pointer;
+    font-weight: 600;
+    text-underline-offset: 0.2em;
+  }
+  summary {
+    display: list-item;
+  }
+  .add-client {
+    box-sizing: border-box;
+    margin-top: 0.5rem;
+    padding: 0.5rem 1rem;
+    border-radius: 999px;
+    background: #6f14d9;
+    color: white;
+    text-decoration: none;
+  }
+</style>

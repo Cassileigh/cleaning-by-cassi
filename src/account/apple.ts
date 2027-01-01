@@ -5,6 +5,7 @@ import {
   type FeedEvent,
 } from '../calendar-feed';
 import { parseFormRequest } from '../form-request-engine';
+import { cents, validRate } from './clients';
 import type { Database } from './store';
 
 // Visits read from the owners' published Apple calendar. Nothing is ever written back.
@@ -38,12 +39,41 @@ const row = (db: Database) =>
       'SELECT link, visits, skipped, unclear, read_at, tried_at FROM apple_calendar WHERE id = 1',
     )
     .first<Row>();
+
+/** Extract one dollar amount, never the rest of the appointment notes. */
+export function appleAmount(notes: string): number | undefined {
+  if (notes.length > 8000) return;
+  const amounts = new Set<number>();
+  for (const line of notes.split(/\r?\n/)) {
+    // Cassi uses a dollar sign. Dates, phone numbers and addresses stay out.
+    const marked = /\$[ \t]*(\d[\d,.]*)/g;
+    for (const match of line.matchAll(marked)) {
+      const value = match[1].replace(/[.,]$/, '');
+      const before = line
+        .slice(Math.max(0, match.index - 20), match.index)
+        .trimEnd();
+      const after = line.slice(match.index + match[0].length);
+      if (
+        /[-−(]$/.test(before) ||
+        /^[\w%/]|^\s*(?:[-–−/]\s*\$?\d|\/|to\s+\$?\d|per hour|an hour)/i.test(
+          after,
+        )
+      )
+        return;
+      if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d{1,2})?$/.test(value)) return;
+      const dollars = value.replaceAll(',', '');
+      if (!validRate(dollars)) return;
+      amounts.add(cents(dollars));
+    }
+  }
+  return amounts.size === 1 ? [...amounts][0] : undefined;
+}
 async function load(link: string, zone: string, now: number) {
   const text = await readFeed(link);
   if (text === null) return null;
   const day = (offset: number) =>
     new Date(now + offset * DAY_MS).toISOString().slice(0, 10);
-  return parseFeed(text, zone, day(-DAYS_BACK), day(DAYS_AHEAD));
+  return parseFeed(text, zone, day(-DAYS_BACK), day(DAYS_AHEAD), appleAmount);
 }
 
 export async function changeApple(

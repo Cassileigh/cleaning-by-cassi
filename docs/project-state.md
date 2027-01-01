@@ -1,8 +1,17 @@
 # Cleaning by Cassi — current state
 
-Updated December 27, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated December 31, 2026; September 30 consolidation retained. This is the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
+
+## December 31 Apple client review — candidate
+
+The private dashboard and Clients flag upcoming Apple visits missing a client or a
+clear dollar amount. Owners can review a prefilled profile from one event. Apple
+details stay read-only and do not record income. See the [calendar contract](quote-security-contract.md#private-calendar).
+The opt-in reader is shared with AlienX. Both repos pin `ws` to 8.23.4 after the
+audit flagged 8.23.1. Synthetic verification only. Deployment and a check with
+Cassi’s own calendar are pending.
 
 ## December 27 keyboard scrolling — candidate
 

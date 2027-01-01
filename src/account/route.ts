@@ -1,4 +1,5 @@
 import { HOME_BASE } from '../consts';
+import type { FeedEvent } from '../calendar-feed';
 import towns from './town-places.json';
 import places from './zip-places.json';
 
@@ -24,6 +25,7 @@ export type Stop = {
   href?: string;
   /** Read from the Apple calendar. */
   apple?: boolean;
+  appleEvent?: FeedEvent;
 };
 export type Leg = {
   drive: number | null;
