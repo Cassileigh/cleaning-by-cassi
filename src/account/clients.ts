@@ -167,6 +167,7 @@ export async function changeClient(
   db: Database,
   personId: number,
   request: Request,
+  appleName?: string,
 ): Promise<ClientChange> {
   if (request.method !== 'POST') return { outcome: 'refused', status: 405 };
   if (request.headers.get('origin') !== new URL(request.url).origin)
@@ -183,6 +184,11 @@ export async function changeClient(
   if (!['save', 'archive', 'reactivate'].includes(action))
     return { outcome: 'refused', status: 400 };
   const id = value('id');
+  if (
+    appleName !== undefined &&
+    (action !== 'save' || id || value('name') !== appleName)
+  )
+    return { outcome: 'refused', status: 409 };
   const existing = id ? await findClient(db, id) : null;
   if ((id && !existing) || (action !== 'save' && !existing))
     return { outcome: 'refused', status: 404 };
@@ -234,10 +240,14 @@ export async function changeClient(
         .first<{ id: number }>()
     : await db
         .prepare(
-          `INSERT INTO clients (name, phone, email, address, notes, pets, frequency, preferred_day, preferred_time, minutes, rate_cents, flexibility, zone, active, updated_by, updated_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16) RETURNING id`,
+          `INSERT INTO clients (name, phone, email, address, notes, pets, frequency, preferred_day, preferred_time, minutes, rate_cents, flexibility, zone, active, updated_by, updated_at, created_at)
+           SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?16
+           WHERE ?17 = 0 OR NOT EXISTS (SELECT 1 FROM clients WHERE name = ?1 COLLATE NOCASE)
+           RETURNING id`,
         )
-        .bind(...values)
+        .bind(...values, appleName === undefined ? 0 : 1)
         .first<{ id: number }>();
-  if (!row) return { outcome: 'refused', status: 404 };
+  if (!row)
+    return { outcome: 'refused', status: appleName === undefined ? 404 : 409 };
   return { outcome: 'done', id: row.id };
 }

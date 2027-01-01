@@ -6,6 +6,8 @@ import { database, load, origin } from './account-harness.mjs';
 const now = Date.parse('2027-01-01T18:00:00Z');
 const TODAY = '2027-01-01';
 const app = load('src/account/apple-regulars.ts', { now });
+const review = load('src/account/apple-clients.ts', { now });
+const clients = load('src/account/clients.ts', { now });
 const calendar = load('src/account/calendar.ts', { now });
 const plain = (value) => JSON.parse(JSON.stringify(value));
 const events = (title, starts_on, repeats, to, extra = {}) =>
@@ -57,6 +59,110 @@ const days = (list) =>
   list.map(({ on, time, client }) => `${on} ${time} ${client}`);
 const count = (db, table) =>
   db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
+
+test('one Apple visit prefills a profile without a booking, payment or duplicate', async () => {
+  const db = database();
+  const [visit] = events('Test Client', TODAY, 'none', END, {
+    amountCents: 12250,
+    minutes: 105,
+  });
+  connect(db, [visit]);
+  const ref = await review.appleRef(visit);
+  const item = await review.reviewForAdd(db, TODAY, ref);
+  assert.equal(item.matches.length, 0);
+  const fields = review.fieldsFromApple(item.event);
+  assert.deepEqual(
+    [
+      fields.name,
+      fields.address,
+      fields.rate,
+      fields.preferred_time,
+      fields.preferred_day,
+      fields.minutes,
+    ],
+    ['Test Client', visit.place, '122.50', '09:00', '5', '105'],
+  );
+  const submit = (extra = {}, from = origin) =>
+    clients.changeClient(
+      db,
+      1,
+      new Request(origin + '/clients/edit', {
+        method: 'POST',
+        headers: { Origin: from },
+        body: new URLSearchParams({ ...fields, do: 'save', ...extra }),
+      }),
+      visit.title,
+    );
+  assert.equal((await submit({}, 'https://else.invalid')).status, 403);
+  assert.equal((await submit({ name: 'Other' })).status, 409);
+  assert.equal((await submit({ id: '7' })).status, 409);
+  assert.equal(count(db, 'clients'), 0);
+  const results = await Promise.all([submit(), submit()]);
+  assert.equal(results.filter((result) => result.outcome === 'done').length, 1);
+  assert.deepEqual(
+    ['clients', 'cleanings', 'business_records'].map((table) =>
+      count(db, table),
+    ),
+    [1, 0, 0],
+  );
+  assert.equal(
+    (await review.reviewForAdd(db, TODAY, ref)).matches[0].rate_cents,
+    12250,
+  );
+  assert.equal(
+    review.appleReminders(await review.reviewApple(db, TODAY)).length,
+    0,
+  );
+  db.sqlite
+    .prepare('UPDATE apple_calendar SET visits = ?')
+    .run(
+      JSON.stringify([
+        { ...visit, amountCents: 13000, place: 'Changed location' },
+      ]),
+    );
+  assert.equal(await review.reviewForAdd(db, TODAY, ref), null);
+  const [updated] = await review.reviewApple(db, TODAY);
+  assert.deepEqual(
+    [
+      updated.event.amountCents,
+      updated.event.place,
+      updated.matches[0].rate_cents,
+    ],
+    [13000, 'Changed location', 12250],
+  );
+});
+
+test('upcoming review groups missing visits and distinguishes archived or ambiguous profiles', async () => {
+  const db = database();
+  const series = events('First Home', '2027-01-04', 'weekly', '2027-01-18');
+  series[0].amountCents = 12500;
+  connect(db, [
+    ...series,
+    ...events('Second Home', '2027-01-12', 'none', END, { amountCents: 0 }),
+  ]);
+  db.sqlite.exec(
+    "INSERT INTO clients(name,active,created_at,updated_at) VALUES (' first   HOME ',1,0,0),('First Home',1,0,0),('Second Home',0,0,0)",
+  );
+  const list = await review.reviewApple(db, TODAY);
+  const prompts = review.appleReminders(list);
+  assert.deepEqual(
+    plain(prompts.map((item) => [item.matches.length, item.missing.length])),
+    [
+      [2, 2],
+      [1, 0],
+    ],
+  );
+  assert.equal(prompts[1].matches[0].active, 0);
+  db.sqlite
+    .prepare('UPDATE clients SET address = ? WHERE id = 1')
+    .run(series[0].place);
+  assert.equal((await review.reviewApple(db, TODAY))[0].matches[0].id, 1);
+  const [regular] = app.findRegulars(series, TODAY);
+  assert.deepEqual([regular.rate, regular.missingAmounts], ['125.00', 2]);
+  series[1].amountCents = 14500;
+  const [different] = app.findRegulars(series, TODAY);
+  assert.deepEqual([different.rate, different.variedAmounts], ['', true]);
+});
 
 test('repeating events are recognized, and one-time events are not', () => {
   const list = [
@@ -143,6 +249,10 @@ test('moving a regular here never leaves its Apple copy behind', async () => {
   connect(db, events('Home A', '2027-01-04', 'every-2-weeks', END));
   const { regulars } = await app.loadRegulars(db, TODAY);
   await send(db, keep(regulars[0], { name: 'Renamed Home' }));
+  assert.equal(
+    (await review.reviewApple(db, TODAY))[0].matches[0].name,
+    'Renamed Home',
+  );
   db.sqlite.exec("UPDATE cleanings SET starts_on = '2027-01-05'");
   const visits = await shown(db, TODAY, '2027-02-28');
   assert.ok(visits.length > 3);

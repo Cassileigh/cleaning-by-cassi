@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import PageLayout from '../../layouts/PageLayout.astro';
 import DayPlan from '../../components/DayPlan.astro';
+import { reviewApple, type AppleReview } from '../../account/apple-clients';
 import {
   currentOwner,
   privateRedirect,
@@ -34,6 +35,7 @@ const asked = Astro.url.searchParams.get('on') ?? '';
 const today = localDay();
 const day = validDay(asked) ? asked : today;
 let visits: Visit[] = [];
+let apple: AppleReview[] = [];
 let failed = false;
 let home = '';
 let unknownZip = false;
@@ -52,7 +54,16 @@ try {
     unknownZip = true;
     Astro.response.status = 400;
   }
-  [visits, home] = await Promise.all([listVisits(db, day, day), homeZip(db)]);
+  apple = await reviewApple(db, day, day);
+  [visits, home] = await Promise.all([
+    listVisits(
+      db,
+      day,
+      day,
+      apple.map((item) => item.event),
+    ),
+    homeZip(db),
+  ]);
   blocks = await listBlocks(db, day, day);
 } catch {
   console.error('Calendar day could not be read.');
@@ -83,7 +94,7 @@ const shorter = blocks.length ? null : shorterDay(plan, home);
     {failed ? (
       <p>The calendar can’t be opened right now. Please try again soon.</p>
     ) : visits.length ? (
-      <DayPlan plan={plan} />
+      <DayPlan plan={plan} apple={apple} />
     ) : (
       <p>Nothing booked. Enjoy the day, or fill it.</p>
     )}

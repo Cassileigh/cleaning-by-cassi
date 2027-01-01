@@ -7,6 +7,9 @@ import {
   type AccountBindings,
 } from '../../account/actions';
 import { listClients, type Client } from '../../account/clients';
+import { localDay } from '../../account/calendar';
+import { appleReminders, reviewApple } from '../../account/apple-clients';
+import AppleVisit from '../../components/AppleVisit.astro';
 
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -15,9 +18,20 @@ if (!(await currentOwner(Astro.request, bindings)))
   return privateRedirect('/account', 303);
 const archived = Astro.url.searchParams.get('archived') === '1';
 let clients: Client[] = [];
+let reminders: ReturnType<typeof appleReminders> = [];
+let reviewFailed = false;
 let failed = false;
 try {
-  clients = await listClients(bindings.ACCOUNTS!, archived);
+  const db = bindings.ACCOUNTS!;
+  const profiles = await listClients(db, true);
+  clients = profiles.filter((profile) => archived || profile.active);
+  try {
+    reminders = appleReminders(
+      await reviewApple(db, localDay(), undefined, profiles),
+    );
+  } catch {
+    reviewFailed = true;
+  }
 } catch {
   console.error('Client list could not be read.');
   Astro.response.status = 503;
@@ -42,6 +56,41 @@ try {
       Contact details and preferences for planning a cleaning. Changing a
       profile keeps past cleaning details as they were.
     </p>
+    <section
+      id="apple-review"
+      aria-labelledby={
+        reviewFailed || reminders.length ? 'apple-heading' : undefined
+      }
+    >
+      {(reviewFailed || reminders.length > 0) && (
+        <h2 id="apple-heading">Review Apple visits</h2>
+      )}
+      {reviewFailed && (
+        <p role="alert">
+          Apple visits couldn’t be checked.{' '}
+          <a href="/calendar/apple">Check the connection</a>
+        </p>
+      )}
+      {reminders.length > 0 && (
+        <>
+          <p>
+            Check upcoming visits and add missing clients here. Edit event
+            details in Apple Calendar.
+          </p>
+          <ul class="clients">
+            {reminders.map((item) => (
+              <li>
+                <AppleVisit
+                  review={item}
+                  mode="review"
+                  missing={item.missing}
+                />
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
     <nav aria-label="Client list">
       <a href="/clients" aria-current={!archived ? 'page' : undefined}>
         Active clients
@@ -95,6 +144,9 @@ try {
   .clients-page {
     max-width: 52rem;
     margin: 0 auto;
+  }
+  #apple-review {
+    scroll-margin-top: 6rem;
   }
   h1 {
     font-size: clamp(2.2rem, 5vw, 3.4rem);

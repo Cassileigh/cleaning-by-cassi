@@ -19,6 +19,11 @@ import {
   type Visit,
 } from '../account/calendar';
 import { listClients } from '../account/clients';
+import {
+  appleReminders,
+  reviewApple,
+  type AppleReview,
+} from '../account/apple-clients';
 import { countWaitingQuotes } from '../account/quote-requests';
 import {
   listBusinessRecords,
@@ -39,15 +44,23 @@ let visits: Visit[] = [];
 let blocks: TimeBlock[] = [];
 let clients = 0;
 let quotes = 0;
+let apple: AppleReview[] = [];
 let home = '';
 let net = 0;
 let miles = 0;
 let failed = false;
 try {
   const db = bindings.ACCOUNTS!;
+  const profiles = await listClients(db, true);
+  apple = await reviewApple(db, today, undefined, profiles);
   const data = await Promise.all([
-    listVisits(db, today, addDays(today, 6)),
-    listClients(db),
+    listVisits(
+      db,
+      today,
+      addDays(today, 6),
+      apple.map((item) => item.event),
+    ),
+    profiles.filter((profile) => profile.active),
     listBlocks(db, today, addDays(today, 6)),
     homeZip(db),
     listBusinessRecords(
@@ -73,6 +86,14 @@ try {
 const day = planDay(
   visits.filter((visit) => visit.on === today).map(asStop),
   home,
+);
+const reminders = appleReminders(apple);
+const newClients = reminders.filter(
+  (item) => !item.matches.length && item.event.title.trim(),
+).length;
+const missingAmounts = reminders.reduce(
+  (count, item) => count + item.missing.length,
+  0,
 );
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
@@ -133,13 +154,36 @@ if (plannerReaderAvailable(env))
             <dd>{miles.toFixed(1)}</dd>
           </div>
         </dl>
+        {reminders.length > 0 && (
+          <section class="reminders" aria-labelledby="apple-title">
+            <h2 id="apple-title">Apple Calendar</h2>
+            {newClients > 0 && (
+              <p>
+                {newClients === 1
+                  ? 'One client is missing'
+                  : `${newClients} clients are missing`}{' '}
+                from the website. Add them to your client list.
+              </p>
+            )}
+            {missingAmounts > 0 && (
+              <p>
+                Update the payment amount in Apple Calendar for{' '}
+                {missingAmounts === 1
+                  ? 'one visit'
+                  : `${missingAmounts} visits`}
+                .
+              </p>
+            )}
+            <a href="/clients#apple-review">Review Apple visits →</a>
+          </section>
+        )}
         <section class="today" aria-labelledby="today-title">
           <div class="section-heading">
             <h2 id="today-title">{longDay(today)}</h2>
             <a href="/calendar/day">Open day plan →</a>
           </div>
           {day.stops.length ? (
-            <DayPlan plan={day} />
+            <DayPlan plan={day} apple={apple} />
           ) : (
             <p>No cleanings or Apple events booked today.</p>
           )}
@@ -196,6 +240,24 @@ if (plannerReaderAvailable(env))
   .dashboard {
     max-width: 70rem;
     margin: auto;
+  }
+  .reminders {
+    margin: 1rem 0;
+    padding: 1rem 1.25rem;
+    border-radius: 18px;
+    background: var(--lavender-soft);
+    color: var(--ink);
+  }
+  .reminders h2,
+  .reminders p {
+    margin: 0 0 0.35rem;
+  }
+  .reminders a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    color: var(--accent);
+    font-weight: 600;
   }
   .eyebrow {
     color: var(--accent);

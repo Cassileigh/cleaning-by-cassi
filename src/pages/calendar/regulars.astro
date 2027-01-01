@@ -130,6 +130,21 @@ const entered = (key: string, name: string, usual: string) =>
                       , so none is added.
                     </p>
                   )}
+                  {regular.missingAmounts > 0 && (
+                    <p class="hint">
+                      {regular.missingAmounts === 1
+                        ? 'One visit needs'
+                        : `${regular.missingAmounts} visits need`}{' '}
+                      a clear payment amount. Update the event notes in Apple
+                      Calendar.
+                    </p>
+                  )}
+                  {regular.variedAmounts && (
+                    <p class="hint">
+                      Apple shows different amounts. Check the visits and choose
+                      the usual price below.
+                    </p>
+                  )}
                   {problem && (
                     <p class="notice" id={`problem-${index}`} role="alert">
                       {problem}
@@ -167,7 +182,7 @@ const entered = (key: string, name: string, usual: string) =>
                       Price per visit in dollars (optional)
                       <input
                         name="rate"
-                        value={entered(regular.key, 'rate', '')}
+                        value={entered(regular.key, 'rate', regular.rate)}
                         inputmode="decimal"
                         autocomplete="off"
                       />

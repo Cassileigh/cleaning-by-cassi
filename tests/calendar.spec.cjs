@@ -256,6 +256,74 @@ test('an Apple calendar shows up beside her own visits', async ({ page }) => {
   await page.goto(`${origin}/calendar/day?on=2027-03-04`);
   await expect(page.locator('.stop')).toHaveCount(3);
   await expect(page.locator('.stop').last()).toContainText('Apple');
+  await expect(page.locator('.stop').last()).toContainText(
+    'Update the payment amount in Apple Calendar',
+  );
+});
+
+test('an owner can review one Apple event and save a client without recording income', async ({
+  page,
+}) => {
+  const today = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'America/Chicago',
+  }).format(new Date());
+  const db = open();
+  const previous = db.prepare('SELECT visits FROM apple_calendar').get().visits;
+  const visit = {
+    on: today,
+    time: '11:30',
+    minutes: 105,
+    title: 'Apple Test Person',
+    place: '8 Demo St, 54911',
+    amountCents: 12050,
+  };
+  db.prepare('UPDATE apple_calendar SET visits=?').run(JSON.stringify([visit]));
+  db.close();
+  try {
+    await page
+      .context()
+      .addCookies([
+        { name: '__Host-account', value: token, url: 'https://127.0.0.1:4321' },
+      ]);
+    await page.addInitScript({ content: axe.source });
+    await page.setViewportSize({ width: 320, height: 780 });
+    await page.goto(`${origin}/dashboard`);
+    await expect(page.getByText(/One client is missing/)).toBeVisible();
+    await page.getByRole('link', { name: 'Review Apple visits →' }).click();
+    await expect(page.locator('#apple-review')).toContainText('$120.50');
+    await expect(page.locator('#apple-review')).toContainText(visit.place);
+    expect(await fits(page)).toBe(true);
+    expect(await violations(page)).toEqual([]);
+    await page.goto(`${origin}/calendar/day?on=${today}`);
+    const add = page.getByRole('link', { name: /Add as client/ });
+    await expect(add).toBeVisible();
+    expect(await fits(page)).toBe(true);
+    expect(await violations(page)).toEqual([]);
+    await add.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#name')).toHaveValue(visit.title);
+    expect(page.url()).not.toMatch(/Person|Demo|12050|secret-token/);
+    await expect(page.locator('#address')).toHaveValue(visit.place);
+    await expect(page.locator('#preferred_time')).toHaveValue(visit.time);
+    await expect(page.locator('#minutes')).toHaveValue('105');
+    await expect(page.locator('#rate')).toHaveValue('120.50');
+    await page.getByRole('button', { name: 'Save client' }).click();
+    await expect(page.getByText('Client profile saved.')).toBeVisible();
+    await expect(page.locator('#history-apple')).toBeVisible();
+    await page.goto(`${origin}/dashboard`);
+    await expect(page.getByText(/One client is missing/)).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: /View client.*Apple Test Person/ }),
+    ).toBeVisible();
+    await expect(page.getByRole('link', { name: /Add as client/ })).toHaveCount(
+      0,
+    );
+  } finally {
+    const cleanup = open();
+    cleanup.prepare('UPDATE apple_calendar SET visits=?').run(previous);
+    cleanup.prepare('DELETE FROM clients WHERE name=?').run(visit.title);
+    cleanup.close();
+  }
 });
 
 for (const colorScheme of ['light', 'dark'])

@@ -29,6 +29,9 @@ export type Regular = Pattern & {
   address: string;
   minutes: number;
   visits: number;
+  rate: string;
+  missingAmounts: number;
+  variedAmounts: boolean;
   /** Days the pattern lands on that Apple doesn't have. */
   missing: string[];
 };
@@ -87,13 +90,27 @@ export function findRegulars(
       best = { pattern, missing, off };
     }
     if (!best) continue;
+    const amounts = new Set(
+      same.flatMap((event) =>
+        event.amountCents === undefined ? [] : [event.amountCents],
+      ),
+    );
+    const missingAmounts = same.filter(
+      (event) => event.amountCents === undefined,
+    ).length;
+    const rate = amounts.size === 1 ? ([...amounts][0] / 100).toFixed(2) : '';
     found.push({
       ...best.pattern,
+      rate,
+      missingAmounts,
+      variedAmounts: amounts.size > 1,
       key: [
         best.pattern.starts_on,
         time,
         best.pattern.repeats,
         minutes,
+        rate,
+        missingAmounts,
         key,
       ].join(' '),
       title: same[0].title.trim(),
