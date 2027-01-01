@@ -4,12 +4,20 @@ Updated January 1, 2027. The September 30 consolidation remains the sole current
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## January 1 Apple client names — candidate
+## January 1 Apple client names — deployed
 
 One-time and repeating Apple visits use the client name after the calendar label.
 The original title still identifies the event. Existing profiles and Apple events
 stay unchanged. See the [calendar contract](quote-security-contract.md#private-calendar).
-Deployment and private calendar verification are pending.
+
+[PR #218](https://github.com/Cassileigh/cleaning-by-cassi/pull/218) shipped as
+`ac495245456a6aaf69a47cc0c3db78fbb48457de`. All five main checks and the code
+scanning gate passed. The initial Workers Build reported failure. The
+[approval workflow](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/53210058929)
+started a new build. Both hostnames served the approved revision and
+[Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/53208601746)
+and [Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/53210323387)
+passed. Private checks used synthetic visits. Live calendar verification remains open.
 
 ## January 1 Apple client review — deployed
 
