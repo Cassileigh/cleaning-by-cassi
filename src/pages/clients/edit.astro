@@ -114,7 +114,7 @@ try {
       bindings.ACCOUNTS!,
       owner.id,
       Astro.request,
-      apple?.event.title.trim(),
+      apple?.name,
     );
     if (result.outcome === 'done' && quote)
       // The profile is saved; a failed link must not invite saving it twice.

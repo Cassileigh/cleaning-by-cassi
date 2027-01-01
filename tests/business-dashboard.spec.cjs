@@ -604,7 +604,7 @@ test('a regular from Apple is reviewed, added and kept on their day', async ({
       .slice(0, 10),
     time: '09:00',
     minutes: 180,
-    title: 'Synthetic Regular',
+    title: 'Cleaning - Synthetic Regular',
     place: '1 Test St, Neenah, WI',
   }));
   const db = open();
@@ -619,6 +619,7 @@ test('a regular from Apple is reviewed, added and kept on their day', async ({
   await owner(page);
   await visit(page, '/calendar/regulars');
   const card = page.getByRole('form', { name: 'Add Synthetic Regular' });
+  await expect(card.getByLabel('Client name')).toHaveValue('Synthetic Regular');
   await expect(card.getByLabel(/^Can their day/)).toHaveValue('fixed');
   await card.getByLabel(/^Price per visit/).fill('lots');
   await card.getByRole('button', { name: /^Add this client/ }).click();

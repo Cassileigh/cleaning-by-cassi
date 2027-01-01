@@ -1,5 +1,5 @@
 import type { FeedEvent } from '../calendar-feed';
-import { appleVisits, DAYS_AHEAD } from './apple';
+import { appleClientName, appleVisits, DAYS_AHEAD } from './apple';
 import { listKept, titleKey } from './apple-regulars';
 import { addDays, TIME_ZONE, validDay, weekday } from './calendar';
 import { defaultClientFields, listClients, type Client } from './clients';
@@ -7,6 +7,7 @@ import type { Database } from './store';
 
 export type AppleReview = {
   event: FeedEvent;
+  name: string;
   matches: Client[];
 };
 
@@ -25,19 +26,27 @@ export async function reviewApple(
     profiles ?? listClients(db, true),
     listKept(db),
   ]);
-  const names = Map.groupBy(clients, (client) => key(client.name));
+  // Older imports may have saved the full title. Match them without renaming them.
+  const names = Map.groupBy(clients, (client) =>
+    key(appleClientName(client.name)),
+  );
   const ids = new Map(clients.map((client) => [client.id, client]));
   const links = new Map(
     kept.map((item) => [titleKey(item.title), ids.get(item.client_id)]),
   );
   return events.map((event) => {
+    const name = appleClientName(event.title);
     const linked = links.get(titleKey(event.title));
-    const matches = linked ? [linked] : (names.get(key(event.title)) ?? []);
+    const matches = linked
+      ? [linked]
+      : name
+        ? (names.get(key(name)) ?? [])
+        : [];
     const atHome =
       matches.length > 1 && event.place
         ? matches.filter((client) => key(client.address) === key(event.place))
         : [];
-    return { event, matches: atHome.length === 1 ? atHome : matches };
+    return { event, name, matches: atHome.length === 1 ? atHome : matches };
   });
 }
 
@@ -45,7 +54,7 @@ export async function reviewApple(
 export function appleReminders(reviews: AppleReview[]) {
   const groups = Map.groupBy(
     reviews,
-    ({ event }) => key(event.title) || event.on + ' ' + event.time,
+    ({ event, name }) => key(name) || event.on + ' ' + event.time,
   );
   return [...groups.values()].flatMap((group) => {
     const missing = group.filter(
@@ -81,8 +90,7 @@ export async function reviewForAdd(db: Database, day: string, ref: string) {
   if (!validDay(day) || !/^[a-f0-9]{64}$/.test(ref)) return null;
   const reviews = await reviewApple(db, day, day);
   for (const item of reviews) {
-    if (item.event.title.trim() && (await appleRef(item.event)) === ref)
-      return item;
+    if (item.name && (await appleRef(item.event)) === ref) return item;
   }
   return null;
 }
@@ -90,7 +98,7 @@ export async function reviewForAdd(db: Database, day: string, ref: string) {
 export function fieldsFromApple(event: FeedEvent) {
   return {
     ...defaultClientFields(),
-    name: event.title.trim(),
+    name: appleClientName(event.title),
     address: event.place,
     minutes: String(Math.max(30, event.minutes)),
     preferred_day: String(weekday(event.on)),

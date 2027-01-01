@@ -4,6 +4,13 @@ Updated January 1, 2027. The September 30 consolidation remains the sole current
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
+## January 1 Apple client names — candidate
+
+One-time and repeating Apple visits use the client name after the calendar label.
+The original title still identifies the event. Existing profiles and Apple events
+stay unchanged. See the [calendar contract](quote-security-contract.md#private-calendar).
+Deployment and private calendar verification are pending.
+
 ## January 1 Apple client review — deployed
 
 The private dashboard and Clients flag upcoming Apple visits missing a client or a

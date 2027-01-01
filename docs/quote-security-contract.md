@@ -145,11 +145,15 @@ need review in Apple Calendar. Notes, alarms and guest details are never saved.
 The copy is read again when an owner opens the calendar and it is 15 minutes
 old. A failed read keeps the last good copy and says so. Nothing is written to Apple.
 
-The dashboard and Clients group upcoming Apple visits by title and flag missing
-profiles and amounts. The day plan and profile show Apple's read-only details alongside
-any different saved address or price. Explicit regular links take priority. Otherwise
-the title matches a name ignoring case and whitespace. A unique address can distinguish
-same-name profiles. Archived and ambiguous matches go to review.
+The dashboard and Clients group upcoming Apple visits by client name and flag missing
+profiles and amounts. A leading “Cleaning” or “Appointment” label followed by a dash
+or colon is removed before matching, display and profile creation. Initials and
+hyphenated names are preserved. A label alone cannot create a client. Older profiles
+are compared the same way without rewriting them. The original title still identifies
+the Apple event and its repeat pattern. Explicit regular links take priority.
+Matching ignores case and extra whitespace. A unique address can distinguish
+same-name profiles. Archived and ambiguous matches go to review. The day plan and
+profile show Apple's read-only details alongside any different saved address or price.
 
 “Add as client” opens a review form with the date and an opaque digest of the selected
 event in its URL. It checks the current copy on GET and POST and refuses a changed

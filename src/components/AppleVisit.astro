@@ -9,14 +9,14 @@ interface Props {
   missing?: FeedEvent[];
 }
 const {
-  review: { event, matches },
+  review: { event, name, matches },
   mode = 'day',
   missing = [],
 } = Astro.props;
 const profile = matches.length === 1 ? matches[0] : null;
 const amount = event.amountCents;
 const add =
-  mode !== 'profile' && !matches.length && event.title.trim()
+  mode !== 'profile' && !matches.length && name
     ? `/clients/edit?apple=${event.on}&event=${await appleRef(event)}`
     : '';
 const dollars = (value: number) =>
@@ -28,7 +28,13 @@ const when = (visit: FeedEvent) =>
 <div class="apple-detail">
   {mode !== 'day' && (
     <p>
-      <strong>{event.title || 'Untitled event'}</strong>
+      <strong>{name || 'Unnamed visit'}</strong>
+      {mode === 'profile' && event.title && event.title !== name && (
+        <>
+          <br />
+          Apple event: {event.title}
+        </>
+      )}
       <br />
       <a href={`/calendar/day?on=${event.on}`}>{when(event)}</a> ·{' '}
       {event.minutes} min
@@ -71,16 +77,14 @@ const when = (visit: FeedEvent) =>
       ))}
     </details>
   )}
-  {!event.title.trim() && (
-    <p>Add the client’s name to the event title in Apple Calendar.</p>
-  )}
+  {!name && <p>Add the client’s name to the event title in Apple Calendar.</p>}
   {mode !== 'profile' && (
     <>
       {add && (
         <>
           <p>No matching client on the website.</p>
           <a class="add-client" href={add}>
-            Add as client<span class="sr-only"> — {event.title}</span>
+            Add as client<span class="sr-only"> — {name}</span>
           </a>
         </>
       )}

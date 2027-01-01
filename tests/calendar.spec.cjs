@@ -273,7 +273,7 @@ test('an owner can review one Apple event and save a client without recording in
     on: today,
     time: '11:30',
     minutes: 105,
-    title: 'Apple Test Person',
+    title: 'Cleaning - Apple Test Person',
     place: '8 Demo St, 54911',
     amountCents: 12050,
   };
@@ -292,6 +292,7 @@ test('an owner can review one Apple event and save a client without recording in
     await page.getByRole('link', { name: 'Review Apple visits →' }).click();
     await expect(page.locator('#apple-review')).toContainText('$120.50');
     await expect(page.locator('#apple-review')).toContainText(visit.place);
+    await expect(page.locator('#apple-review')).not.toContainText('Cleaning -');
     expect(await fits(page)).toBe(true);
     expect(await violations(page)).toEqual([]);
     await page.goto(`${origin}/calendar/day?on=${today}`);
@@ -301,7 +302,10 @@ test('an owner can review one Apple event and save a client without recording in
     expect(await violations(page)).toEqual([]);
     await add.focus();
     await page.keyboard.press('Enter');
-    await expect(page.locator('#name')).toHaveValue(visit.title);
+    await expect(page.locator('#name')).toHaveValue('Apple Test Person');
+    await expect(
+      page.locator('section[aria-labelledby="from-apple"]'),
+    ).toContainText(visit.title);
     expect(page.url()).not.toMatch(/Person|Demo|12050|secret-token/);
     await expect(page.locator('#address')).toHaveValue(visit.place);
     await expect(page.locator('#preferred_time')).toHaveValue(visit.time);
@@ -321,7 +325,9 @@ test('an owner can review one Apple event and save a client without recording in
   } finally {
     const cleanup = open();
     cleanup.prepare('UPDATE apple_calendar SET visits=?').run(previous);
-    cleanup.prepare('DELETE FROM clients WHERE name=?').run(visit.title);
+    cleanup
+      .prepare('DELETE FROM clients WHERE name=?')
+      .run('Apple Test Person');
     cleanup.close();
   }
 });

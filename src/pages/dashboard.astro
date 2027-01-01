@@ -89,7 +89,7 @@ const day = planDay(
 );
 const reminders = appleReminders(apple);
 const newClients = reminders.filter(
-  (item) => !item.matches.length && item.event.title.trim(),
+  (item) => !item.matches.length && item.name,
 ).length;
 const missingAmounts = reminders.reduce(
   (count, item) => count + item.missing.length,
