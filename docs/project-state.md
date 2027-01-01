@@ -1,17 +1,25 @@
 # Cleaning by Cassi — current state
 
-Updated December 31, 2026; September 30 consolidation retained. This is the sole current findings register.
+Updated January 1, 2027. The September 30 consolidation remains the sole current findings register.
 Read AGENTS.md, QUALITY.md, [contract](quote-security-contract.md) and
 [operations](release-runbook.md); historical prose is not current release approval.
 
-## December 31 Apple client review — candidate
+## January 1 Apple client review — deployed
 
 The private dashboard and Clients flag upcoming Apple visits missing a client or a
 clear dollar amount. Owners can review a prefilled profile from one event. Apple
 details stay read-only and do not record income. See the [calendar contract](quote-security-contract.md#private-calendar).
 The opt-in reader is shared with AlienX. Both repos pin `ws` to 8.23.4 after the
-audit flagged 8.23.1. Synthetic verification only. Deployment and a check with
-Cassi’s own calendar are pending.
+audit flagged 8.23.1.
+
+[PR #215](https://github.com/Cassileigh/cleaning-by-cassi/pull/215) shipped as
+`754b8e75df7cfb76ea876bef3e3a14dff464c7fd`. All five main checks, the code
+scanning gate, release approval and Workers Build passed. Both hostnames served
+that revision. [Smoke](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/53152440715)
+and [Integrity](https://github.com/Cassileigh/cleaning-by-cassi/actions/runs/53153614984)
+passed. The first PR WebKit run timed out during planner photo resizing. All 166
+tests passed on the unchanged rerun. Private checks used synthetic visits.
+Verification with Cassi’s own calendar remains open.
 
 ## December 27 keyboard scrolling — candidate
 
