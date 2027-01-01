@@ -40,6 +40,18 @@ const row = (db: Database) =>
     )
     .first<Row>();
 
+/** Keep the original title for identifying an event. Only the name loses its label. */
+export function appleClientName(title: string): string {
+  const name = title
+    .normalize('NFC')
+    .replace(/\s+/gu, ' ')
+    .replace(/[\p{Cc}\p{Cf}]/gu, '')
+    .trim()
+    .replace(/^(?:(?:cleaning|appointment)(?: *[-‐‑‒–—:]+ *|$))+/i, '')
+    .trim();
+  return /\p{L}/u.test(name) ? name : '';
+}
+
 /** Extract one dollar amount, never the rest of the appointment notes. */
 export function appleAmount(notes: string): number | undefined {
   if (notes.length > 8000) return;

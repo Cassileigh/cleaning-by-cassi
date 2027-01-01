@@ -1,6 +1,6 @@
 import type { FeedEvent } from '../calendar-feed';
 import { parseFormRequest } from '../form-request-engine';
-import { appleVisits, DAYS_AHEAD } from './apple';
+import { appleClientName, appleVisits, DAYS_AHEAD } from './apple';
 import {
   addDays,
   localDay,
@@ -26,6 +26,7 @@ export type Regular = Pattern & {
   /** Names this exact pattern, so a page opened earlier can't save another. */
   key: string;
   title: string;
+  name: string;
   address: string;
   minutes: number;
   visits: number;
@@ -62,6 +63,8 @@ export function findRegulars(
   const found: Regular[] = [];
   for (const [key, group] of groups) {
     if (taken.has(key)) continue;
+    const name = appleClientName(group[0].title);
+    if (!name) continue;
     const time = most(group.map((event) => event.time));
     const same = group
       .filter((event) => event.time === time)
@@ -114,6 +117,7 @@ export function findRegulars(
         key,
       ].join(' '),
       title: same[0].title.trim(),
+      name,
       address: most(same.map(({ place }) => place)).trim(),
       minutes,
       visits: days.length,
@@ -150,13 +154,6 @@ export async function loadRegulars(db: Database, today: string) {
     kept,
     clients,
   };
-}
-/** The one active profile with this exact name, if there is just one. */
-export function sameName(clients: Client[], name: string) {
-  const matches = clients.filter(
-    (client) => client.active && titleKey(client.name) === titleKey(name),
-  );
-  return matches.length === 1 ? matches[0] : null;
 }
 
 export type RegularChange =
@@ -213,7 +210,7 @@ export async function changeRegulars(
   const regular = regulars.find((one) => one.key === key);
   if (!regular) return { outcome: 'changed' };
   const [name, address, rate, flexibility] = [
-    value('name'),
+    appleClientName(value('name')),
     value('address'),
     value('rate'),
     value('flexibility'),
@@ -233,7 +230,17 @@ export async function changeRegulars(
       key,
       message: 'Use a dollar amount like 120, or leave the price empty.',
     };
-  const known = sameName(clients, name);
+  const matches = clients.filter(
+    (client) => titleKey(appleClientName(client.name)) === titleKey(name),
+  );
+  if (matches.length > 1 || matches[0]?.active === 0)
+    return {
+      outcome: 'check',
+      key,
+      message:
+        'Review the matching or archived profiles in Clients before adding this regular.',
+    };
+  const known = matches[0];
   const { starts_on, start_time, repeats, repeats_until, minutes } = regular;
   const title = titleKey(regular.title);
   await db.batch([

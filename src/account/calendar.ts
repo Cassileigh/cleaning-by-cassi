@@ -6,7 +6,7 @@ import {
   type StringRule,
 } from '../form-schema';
 import { HOME_BASE } from '../consts';
-import { appleVisits } from './apple';
+import { appleClientName, appleVisits } from './apple';
 import type { FeedEvent } from '../calendar-feed';
 import {
   openSlots,
@@ -221,11 +221,14 @@ export async function listVisits(
   const read = apple
     .filter(
       ({ on, time, title }) =>
-        !here.has(`${on} ${time} ${title.trim().toLowerCase()}`),
+        !here.has(`${on} ${time} ${title.trim().toLowerCase()}`) &&
+        !kept.has(
+          key({ on, start_time: time, client: title || 'Apple event' }),
+        ),
     )
     .map((event) => ({
       id: 0,
-      client: event.title || 'Apple event',
+      client: appleClientName(event.title) || event.title || 'Apple event',
       phone: '',
       address: event.place,
       notes: '',
@@ -237,8 +240,7 @@ export async function listVisits(
       on: event.on,
       apple: true,
       appleEvent: event,
-    }))
-    .filter((visit) => !kept.has(key(visit)));
+    }));
   return [...own, ...read].sort((a, b) =>
     `${a.on} ${a.start_time} ${a.client}`.localeCompare(
       `${b.on} ${b.start_time} ${b.client}`,

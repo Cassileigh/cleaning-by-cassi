@@ -6,6 +6,7 @@ import { database, load, origin } from './account-harness.mjs';
 const now = Date.parse('2027-01-01T18:00:00Z');
 const TODAY = '2027-01-01';
 const app = load('src/account/apple-regulars.ts', { now });
+const { appleClientName } = load('src/account/apple.ts', { now });
 const review = load('src/account/apple-clients.ts', { now });
 const clients = load('src/account/clients.ts', { now });
 const calendar = load('src/account/calendar.ts', { now });
@@ -42,7 +43,7 @@ const send = (db, fields, sentFrom = origin) =>
 const keep = (regular, extra = {}) => ({
   do: 'keep',
   regular: regular.key,
-  name: regular.title,
+  name: regular.name,
   address: regular.address,
   rate: '',
   flexibility: 'fixed',
@@ -60,9 +61,26 @@ const days = (list) =>
 const count = (db, table) =>
   db.sqlite.prepare(`SELECT COUNT(*) AS n FROM ${table}`).get().n;
 
+test('only a leading calendar label is removed from the client name', () => {
+  for (const [title, expected] of [
+    ['Cleaning - Sample K.', 'Sample K.'],
+    ['  CLEANING –  Ana-María   O’Neil ', 'Ana-María O’Neil'],
+    ['Cleaning: Zoë J.', 'Zoë J.'],
+    ['Appointment — Sample K.', 'Sample K.'],
+    ['Cleaning - Appointment - Jo K.', 'Jo K.'],
+    ['Clea\u200bning - Jo\u202e K.', 'Jo K.'],
+    ['Jo Cleaning Services', 'Jo Cleaning Services'],
+    ['Cleaning Crew', 'Cleaning Crew'],
+    ['Lee-Anne K.', 'Lee-Anne K.'],
+    ['Cleaning - ', ''],
+    ['Cleaning', ''],
+  ])
+    assert.equal(appleClientName(title), expected, title);
+});
+
 test('one Apple visit prefills a profile without a booking, payment or duplicate', async () => {
   const db = database();
-  const [visit] = events('Test Client', TODAY, 'none', END, {
+  const [visit] = events('Cleaning - Test Client', TODAY, 'none', END, {
     amountCents: 12250,
     minutes: 105,
   });
@@ -91,10 +109,11 @@ test('one Apple visit prefills a profile without a booking, payment or duplicate
         headers: { Origin: from },
         body: new URLSearchParams({ ...fields, do: 'save', ...extra }),
       }),
-      visit.title,
+      item.name,
     );
   assert.equal((await submit({}, 'https://else.invalid')).status, 403);
   assert.equal((await submit({ name: 'Other' })).status, 409);
+  assert.equal((await submit({ name: visit.title })).status, 409);
   assert.equal((await submit({ id: '7' })).status, 409);
   assert.equal(count(db, 'clients'), 0);
   const results = await Promise.all([submit(), submit()]);
@@ -130,6 +149,76 @@ test('one Apple visit prefills a profile without a booking, payment or duplicate
     ],
     [13000, 'Changed location', 12250],
   );
+});
+
+test('clean names group reminders, match previous imports and keep the original event identity', async () => {
+  const db = database();
+  const visits = ['Cleaning - Sample K.', 'Sample K.', 'Cleaning -'].map(
+    (title, index) =>
+      events(title, TODAY, 'none', END, { time: `1${index}:00` })[0],
+  );
+  connect(db, visits);
+  const items = await review.reviewApple(db, TODAY);
+  assert.equal(items[0].name, 'Sample K.');
+  assert.equal(items[0].event.title, visits[0].title);
+  assert.equal(review.appleReminders(items)[0].missing.length, 2);
+  assert.equal(
+    await review.reviewForAdd(db, TODAY, await review.appleRef(visits[2])),
+    null,
+  );
+  assert.notEqual(
+    await review.appleRef(visits[0]),
+    await review.appleRef({ ...visits[0], title: 'Sample K.' }),
+  );
+  db.sqlite.exec(
+    "INSERT INTO clients(name,created_at,updated_at) VALUES ('Cleaning - Sample K.',0,0)",
+  );
+  const matched = await review.reviewApple(db, TODAY);
+  assert.equal(matched[1].matches[0].name, visits[0].title);
+  assert.equal((await shown(db))[0].client, 'Sample K.');
+});
+
+test('a regular links by original title and reuses the clean profile without hiding another event', async () => {
+  const db = database();
+  const visits = events(
+    'Cleaning - Sample K.',
+    '2027-01-04',
+    'weekly',
+    '2027-01-18',
+  );
+  connect(db, [...visits, { ...visits[0], title: 'Appointment - Sample K.' }]);
+  db.sqlite.exec(
+    "INSERT INTO clients(name,created_at,updated_at) VALUES ('Sample K.',0,0)",
+  );
+  const {
+    regulars: [regular],
+  } = await app.loadRegulars(db, TODAY);
+  assert.equal(regular.name, 'Sample K.');
+  assert.equal((await send(db, keep(regular))).notice, 'kept');
+  assert.equal(count(db, 'clients'), 1);
+  assert.equal((await app.listKept(db))[0].title, 'cleaning - sample k.');
+  assert.equal((await shown(db)).filter((visit) => visit.apple).length, 1);
+});
+
+test('a regular cannot silently duplicate an archived or ambiguous client after cleanup', async () => {
+  const db = database();
+  connect(
+    db,
+    events('Cleaning - Sample K.', '2027-01-04', 'weekly', '2027-01-18'),
+  );
+  const {
+    regulars: [regular],
+  } = await app.loadRegulars(db, TODAY);
+  db.sqlite.exec(
+    "INSERT INTO clients(name,active,created_at,updated_at) VALUES ('Sample K.',0,0,0)",
+  );
+  assert.equal((await send(db, keep(regular))).outcome, 'check');
+  db.sqlite.exec(
+    "UPDATE clients SET active = 1; INSERT INTO clients(name,created_at,updated_at) VALUES ('Cleaning - Sample K.',0,0)",
+  );
+  assert.equal((await send(db, keep(regular))).outcome, 'check');
+  assert.equal(count(db, 'clients'), 2);
+  assert.equal(count(db, 'cleanings'), 0);
 });
 
 test('upcoming review groups missing visits and distinguishes archived or ambiguous profiles', async () => {

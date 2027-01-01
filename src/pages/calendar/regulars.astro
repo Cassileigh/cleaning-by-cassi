@@ -112,7 +112,10 @@ const entered = (key: string, name: string, usual: string) =>
               const chosen = entered(regular.key, 'flexibility', 'fixed');
               return (
                 <li>
-                  <h2>{regular.title}</h2>
+                  <h2>{regular.name}</h2>
+                  {regular.name !== regular.title && (
+                    <p class="hint">Apple event: {regular.title}</p>
+                  )}
                   <p>
                     <strong>
                       {day}s at {clock(regular.start_time)}
@@ -153,14 +156,14 @@ const entered = (key: string, name: string, usual: string) =>
                   <form
                     method="post"
                     action="/calendar/regulars"
-                    aria-label={`Add ${regular.title}`}
+                    aria-label={`Add ${regular.name}`}
                   >
                     <input type="hidden" name="regular" value={regular.key} />
                     <label>
                       Client name
                       <input
                         name="name"
-                        value={entered(regular.key, 'name', regular.title)}
+                        value={entered(regular.key, 'name', regular.name)}
                         maxlength="100"
                         autocomplete="off"
                         required
@@ -210,7 +213,7 @@ const entered = (key: string, name: string, usual: string) =>
                     </label>
                     <button type="submit" name="do" value="keep">
                       Add this client
-                      <span class="sr-only">: {regular.title}</span>
+                      <span class="sr-only">: {regular.name}</span>
                     </button>
                   </form>
                 </li>
